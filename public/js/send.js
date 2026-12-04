@@ -274,7 +274,7 @@
           ? await fetch('/api/attach?runId=' + encodeURIComponent(runId), {signal: controller.signal})
           : await fetch('/api/chat', {
             method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal,
-            body: JSON.stringify({prompt, cwd, sessionId: session.id, sessionFile: session.id ? undefined : importing?.path, model: $('model').value, approvalMode: $('approval').value, runId}),
+            body: JSON.stringify({prompt, cwd, sessionId: session.id, sessionFile: session.id ? undefined : importing?.path, model: $('model').value, thinking: thinkingApplies() ? $('thinking').value : '', approvalMode: $('approval').value, runId}),
           });
         if (!res.ok) throw new Error((await res.json()).error || res.statusText);
         if (msg.phase === 'sending') { msg.phase = 'starting'; msg.lastEventAt = Date.now(); setDelivery(userEl, 'starting'); rerender(); }
@@ -337,7 +337,7 @@
             tools[ev.tool_id] = t; msg.parts.push(t); break;
           }
           case 'tool_result': {
-            const t = tools[ev.tool_id]; if (t) {t.status = ev.status; t.output = ev.output; t.error = ev.error;}
+            const t = tools[ev.tool_id]; if (t) {t.status = ev.status; t.output = ev.output; t.error = ev.error; if (ev.parameters) t.params = ev.parameters;}   // kept-running Gemini: the full arguments arrive with the result
             // Only tools that can touch files are worth a git check.
             if (t && /write|replace|edit|shell|delete|move|create/i.test(t.name)) { loadChanges(true); refreshOpenFile(); refreshTreeSoon(); }
             break;
@@ -474,13 +474,41 @@
     }
 
     // ---------- topics and inline edits ----------
-    // update_topic is Gemini's running commentary ("Topic: … " + a summary); it is shown as text in the reply.
+    // update_topic is Gemini's running commentary ("Topic: … " + a summary). Each topic is a section of the reply:
+    // a header row (done tick or working dot, the title, "N steps · time", an arrow) and, under it, the summary and
+    // the steps Gemini took for that topic (AssistantView.groupTopics moves them in). Done topics fold away.
     const isTopicPart = (p) => p && p.kind === 'tool' && p.name === 'update_topic';
+    // Fills in (or refreshes) a section's title and summary from the topic's details.
+    function fillTopicNote(el, p) {
+      const title = p.params?.title || '', summary = p.params?.summary || '';
+      const key = JSON.stringify([title, summary, p.params?.strategic_intent || '']);
+      if (el.dataset.key === key) return;
+      el.dataset.key = key;
+      el.querySelector('.tsec-title').textContent = title || p.params?.strategic_intent || 'Working';
+      const body = el.querySelector('.tsec-body');
+      let sum = body.querySelector(':scope > .tsec-sum');
+      if (summary) {
+        if (!sum) {
+          sum = document.createElement('div'); sum.className = 'tsec-sum md'; sum.title = 'Show all';
+          sum.addEventListener('click', (e) => { e.currentTarget.classList.toggle('full'); });
+          body.prepend(sum);
+        }
+        sum.innerHTML = renderMarkdown(summary);
+      } else sum?.remove();
+      el.hidden = !title && !summary;
+    }
     function topicNote(p) {
-      const el = document.createElement('div'); el.className = 'topic-note';
-      const title = p.params?.title || '', summary = p.params?.summary || p.params?.description || '';
-      el.innerHTML = (title ? `<div class="tn-title">${esc(title)}</div>` : '') + (summary ? `<div class="md">${renderMarkdown(summary)}</div>` : '');
-      if (!title && !summary) el.hidden = true;
+      const el = document.createElement('div'); el.className = 'tsec';
+      const title = p.params?.title || '', summary = p.params?.summary || '';
+      el.innerHTML = `<button type="button" class="tsec-head"><span class="tsec-ic"></span><span class="tsec-title"></span>`
+        + `<span class="tsec-meta"></span><span class="tsec-caret"></span></button>`
+        + `<div class="tsec-body">${summary ? `<div class="tsec-sum md" title="Show all">${renderMarkdown(summary)}</div>` : ''}</div>`;
+      // no title: Gemini's one-line "what I'm doing now" stands in for it
+      el.querySelector('.tsec-title').textContent = title || p.params?.strategic_intent || 'Working';
+      el.querySelector('.tsec-head').onclick = () => { el.classList.toggle('open'); el.dataset.touched = '1'; };
+      el.querySelector('.tsec-sum')?.addEventListener('click', (e) => { e.currentTarget.classList.toggle('full'); });
+      el.hidden = !title && !summary;
+      el.dataset.key = JSON.stringify([title, p.params?.summary || '', p.params?.strategic_intent || '']);
       return el;
     }
     // Line diff (LCS) of two texts -> [{t:' '|'+'|'-', s}]. Large inputs skip the table and show old then new.

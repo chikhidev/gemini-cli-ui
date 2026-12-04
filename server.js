@@ -34,6 +34,7 @@ function resolveGemini() {
   return ['gemini', []]; // fallback: rely on PATH
 }
 const [GEMINI_BIN, GEMINI_PRE] = resolveGemini();
+const { createAcp, FallbackError } = require('./acp');
 
 function json(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -86,6 +87,8 @@ const insideDir = (root, f) => {
 // Besides the project and the uploads, the viewer may open Gemini's global folder (~/.gemini: its memory,
 // scratch files, settings, skills) and the outside folders allowed for this project; never the sign-in files.
 const GEMINI_HOME = path.join(os.homedir(), '.gemini');
+// Gemini kept running between messages (see acp.js). GEMINI_UI_ACP=0 turns it off: every message starts Gemini.
+const acp = process.env.GEMINI_UI_ACP === '0' ? null : createAcp({ bin: GEMINI_BIN, pre: GEMINI_PRE, history, geminiHome: GEMINI_HOME, log: (m) => console.log(m) });
 const SECRET_FILES = /^(oauth_creds\.json|google_accounts\.json|installation_id|mcp-oauth-tokens.*\.json|.*\.(key|pem)|\.env(\..*)?)$/i;
 const isSecret = (f) => insideDir(GEMINI_HOME, f) && (SECRET_FILES.test(path.basename(f)) || /[\\/]\.gemini[\\/](oauth|auth)[\\/]/i.test(f));
 let grantedCache = { cwd: null, at: 0, dirs: [] };
@@ -810,9 +813,61 @@ async function quota(force) {
   return data;
 }
 
+// ---------- thinking level ----------
+// Gemini CLI asks Gemini 3 models to think at HIGH and has no flag to change it. A model variant in
+// ~/.gemini/settings.json (modelConfigs.customAliases) can: "<model>@thinking-<level>" is the same model with
+// another thinkingLevel, and the run uses it with -m. Variants are added when first used and never removed; they
+// only add names, so the terminal CLI keeps working as before. Auto routing picks its own model, so it is left alone.
+const THINKING_LEVELS = ['low', 'medium', 'high'];
+function thinkingModel(model, level) {
+  if (!THINKING_LEVELS.includes(level) || !/^gemini-3[\w.-]*$/.test(model || '')) return model;
+  const name = `${model}@thinking-${level}`;
+  const file = path.join(GEMINI_HOME, 'settings.json');
+  try {
+    const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (s.modelConfigs?.customAliases?.[name]) return name;
+    s.modelConfigs = s.modelConfigs || {};
+    s.modelConfigs.customAliases = s.modelConfigs.customAliases || {};
+    s.modelConfigs.customAliases[name] = {
+      extends: model,
+      modelConfig: { generateContentConfig: { thinkingConfig: { thinkingLevel: level.toUpperCase() } } },
+    };
+    fs.writeFileSync(file, JSON.stringify(s, null, 2));
+    return name;
+  } catch {
+    return model;       // unreadable settings: run with the model's own thinking level rather than break them
+  }
+}
+
+// ---------- memory compression ----------
+// Gemini summarises older messages once the conversation fills this share of the model's context window
+// (settings.json model.compressionThreshold; the CLI's default is 0.5). Lower means more often, and every summary
+// drops details. Settings -> General reads and changes it; "default" removes the line so the CLI default applies.
+function compressionSetting(value) {
+  const file = path.join(GEMINI_HOME, 'settings.json');
+  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (value !== undefined) {
+    const n = Number(value);
+    if (value !== null && !(n >= 0.1 && n <= 0.9)) return { error: 'The threshold must be between 0.1 and 0.9' };
+    s.model = s.model || {};
+    if (value === null) delete s.model.compressionThreshold; else s.model.compressionThreshold = n;
+    if (!Object.keys(s.model).length) delete s.model;
+    fs.writeFileSync(file, JSON.stringify(s, null, 2));
+  }
+  return { compressionThreshold: s.model?.compressionThreshold ?? null };
+}
+
+// Start arguments of the kept-running Gemini for a folder: the uploads folder and the folders allowed for it.
+function acpArgs(cwd) {
+  const a = [];
+  if (fs.existsSync(UPLOAD_DIR)) a.push('--include-directories', UPLOAD_DIR);
+  for (const d of grantedDirs(cwd)) a.push('--include-directories', d);
+  return a;
+}
+
 // POST /api/chat → streams Gemini's stream-json events back as Server-Sent Events.
 async function chat(req, res) {
-  const { prompt, cwd, sessionId, model, approvalMode, runId, sessionFile } = await readBody(req);
+  const { prompt, cwd, sessionId, model, thinking, approvalMode, runId, sessionFile } = await readBody(req);
   if (!prompt || !cwd) return json(res, 400, { error: 'prompt and cwd are required' });
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return json(res, 400, { error: 'Working directory does not exist: ' + cwd });
 
@@ -826,7 +881,7 @@ async function chat(req, res) {
   if (fs.existsSync(UPLOAD_DIR)) args.push('--include-directories', UPLOAD_DIR);
   // and the outside folders the user allowed for this project (see folder access)
   for (const d of grantedDirs(cwd)) args.push('--include-directories', d);
-  if (model) args.push('-m', model);
+  if (model) args.push('-m', thinkingModel(model, thinking));
   if (sessionId) { args.push('-r', sessionId); history.markUiSession(sessionId); }
   else if (sessionFile) {
     // Gemini loads the file into a NEW session in this folder; its id arrives in the init event as usual.
@@ -869,10 +924,52 @@ async function chat(req, res) {
       send({ type: 'thought', subject: t.subject, description: t.description });
     }
   };
-  const thoughtTimer = setInterval(pollThoughts, 700);
+  let thoughtTimer = null;
 
   // Snapshot the working tree so we can report exactly what this run changed.
   const before = new Map((changes(cwd).files || []).map((f) => [f.path, `${f.status}:${f.added}:${f.removed}`]));
+  let finished = false;
+  const finish = (code) => {
+    if (finished) return;
+    finished = true;
+    clearInterval(thoughtTimer);
+    if (guard) clearInterval(guard);
+    if (runId) running.delete(runId);
+    try { history.quarantineStubs(); } catch {}
+    try {
+      const touched = (changes(cwd).files || []).filter((f) => before.get(f.path) !== `${f.status}:${f.added}:${f.removed}`);
+      if (touched.length) send({ type: 'changed_files', files: touched });
+    } catch {}
+    send({ type: 'done', code });
+    run.done = true;
+    for (const r of run.subs) { try { r.end(); } catch {} }
+    run.subs.clear();
+    // keep the finished run a little while, for a page that reloads right at the end
+    setTimeout(() => runs.delete(run.runId), 2 * 60 * 1000);
+  };
+
+  // The kept-running Gemini (acp.js) for ordinary messages. The old way is used for Plan mode (kept running,
+  // Gemini asks in text before it writes a plan file, and the plan card needs the file), imported session files,
+  // "/" commands (custom commands are expanded only there), attachments (@"path" references are read only there),
+  // and whenever the kept-running Gemini cannot take the message.
+  if (acp && mode !== 'plan' && !sessionFile && !/^\s*[\/@]/.test(prompt)) {
+    const h = acp.run({
+      cwd, sessionId, prompt, approvalMode: mode, args: acpArgs(cwd), send,
+      model: model ? thinkingModel(model, thinking) : '',
+      onSession: (id) => { history.markUiSession(id); if (!run.sessionId) run.sessionId = id; },
+    });
+    if (runId) running.set(runId, h);
+    h.done.then(finish, (e) => {
+      if (!(e instanceof FallbackError) || h.stopped) { if (!h.stopped) send({ type: 'error', content: e.message }); return finish(h.stopped ? null : 1); }
+      console.log('Kept-running Gemini could not take the message (' + e.message + '); starting Gemini for it instead.');
+      startGemini();
+    });
+    return;
+  }
+  startGemini();
+
+  function startGemini() {
+  thoughtTimer = setInterval(pollThoughts, 700);
   const child = spawn(GEMINI_BIN, args, {
     cwd,
     // NODE_NO_WARNINGS silences Node deprecation warnings (e.g. DEP0190) that aren't Gemini output.
@@ -940,22 +1037,10 @@ async function chat(req, res) {
   });
   child.on('error', (e) => { send({ type: 'error', content: 'Failed to start gemini: ' + e.message }); });
   child.on('close', (code) => {
-    clearInterval(thoughtTimer);
-    if (guard) clearInterval(guard);
-    if (runId) running.delete(runId);
-    try { history.quarantineStubs(); } catch {}
     if (buf.trim()) { try { send(JSON.parse(buf)); } catch { send({ type: 'log', content: buf }); } }
-    try {
-      const touched = (changes(cwd).files || []).filter((f) => before.get(f.path) !== `${f.status}:${f.added}:${f.removed}`);
-      if (touched.length) send({ type: 'changed_files', files: touched });
-    } catch {}
-    send({ type: 'done', code });
-    run.done = true;
-    for (const r of run.subs) { try { r.end(); } catch {} }
-    run.subs.clear();
-    // keep the finished run a little while, for a page that reloads right at the end
-    setTimeout(() => runs.delete(run.runId), 2 * 60 * 1000);
+    finish(code);
   });
+  }
 }
 
 // GET /api/attach?runId=…&from=N → the run's events from N on (all of them by default), then live ones.
@@ -1008,6 +1093,7 @@ http.createServer(async (req, res) => {
       return s ? json(res, 200, s) : json(res, 404, { error: 'Session not found' });
     }
     if (url.pathname === '/api/history' && req.method === 'DELETE') {
+      acp?.forget(url.searchParams.get('id'));
       return json(res, 200, { deleted: history.remove(url.searchParams.get('id')) });
     }
     if (url.pathname === '/api/file') {
@@ -1034,12 +1120,14 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/rewind') {
       const { id } = await readBody(req);
       if (running.size) return json(res, 409, { error: 'Wait for Gemini to finish first' });
+      acp?.forget(id);             // the kept-running Gemini loads the rewound chat again
       return json(res, 200, history.rewindLast(id));
     }
     // Make another version of the last reply the current one, so the conversation continues from it.
     if (req.method === 'POST' && url.pathname === '/api/version') {
       const { id, key } = await readBody(req);
       if (running.size) return json(res, 409, { error: 'Wait for Gemini to finish first' });
+      acp?.forget(id);
       return json(res, 200, history.useVersion(id, key));
     }
     if (req.method === 'POST' && url.pathname === '/api/rename') {
@@ -1080,6 +1168,20 @@ http.createServer(async (req, res) => {
       const { cwd, path: p, how } = await readBody(req);
       return json(res, 200, openPath(cwd, p, how));
     }
+    if (url.pathname === '/api/compression') {
+      try {
+        if (req.method === 'POST') return json(res, 200, compressionSetting((await readBody(req)).value ?? null));
+        return json(res, 200, compressionSetting());
+      } catch (e) { return json(res, 200, { error: 'Could not read or write ~/.gemini/settings.json: ' + e.message }); }
+    }
+    // the page opened a chat or picked a folder: get the kept-running Gemini ready for it (see acp.js warm)
+    if (req.method === 'POST' && url.pathname === '/api/warm') {
+      const { cwd, sessionId } = await readBody(req);
+      if (acp && cwd && fs.existsSync(cwd) && fs.statSync(cwd).isDirectory() && (!sessionId || /^[\w-]+$/.test(sessionId)))
+        acp.warm({ cwd, sessionId: sessionId || null, args: acpArgs(cwd) });
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/acp') return json(res, 200, { on: !!acp, processes: acp ? acp.status() : [] });
     if (url.pathname === '/api/info') {
       const cwd = url.searchParams.get('cwd') || process.cwd();
       return json(res, 200, { home: os.homedir(), cwd: process.cwd(), gemini: GEMINI_PRE[0] || GEMINI_BIN, vscode: !!findVSCode(), platform: process.platform, user: currentUser(), branch: gitBranch(cwd) });

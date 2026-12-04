@@ -5066,7 +5066,6 @@
       text-align: right;
       padding-right: 1.3em;
       color: var(--muted);
-      opacity: .6;
       user-select: none
     }
 
@@ -5096,8 +5095,7 @@
     }
 
     .fv-body pre.fcode .l.cur .n {
-      color: var(--text);
-      opacity: 1
+      color: var(--text)
     }
 
     .fv-body pre.fcode .l.hit {
@@ -6440,8 +6438,7 @@
     }
 
     .fv-body pre.fcode .l:hover .n {
-      color: var(--text2);
-      opacity: 1
+      color: var(--text2)
     }
 
     .fv-body pre.fcode .l.cur,
@@ -6464,10 +6461,10 @@
     .fv-body pre.fcode .l.git-mod .n::after {
       content: "";
       position: absolute;
-      top: -1px;                   /* a hair past the row on both sides so neighbouring rows join into one bar */
+      top: -1px;                   /* solid colour, a hair past the row: neighbouring rows read as one smooth bar */
       bottom: -1px;
       right: 5px;
-      width: 3.5px
+      width: 3px
     }
 
     .fv-body pre.fcode .l.git-add .n::after {
@@ -6475,11 +6472,28 @@
     }
 
     .fv-body pre.fcode .l.git-mod .n::after {
-      background: repeating-linear-gradient(-55deg, #28a9ff 0 2px, rgba(40, 169, 255, .3) 2px 4px)
+      background: #28a9ff
     }
 
     :root[data-theme="light"] .fv-body pre.fcode .l.git-mod .n::after {
-      background: repeating-linear-gradient(-55deg, #0969da 0 2px, rgba(9, 105, 218, .28) 2px 4px)
+      background: #0969da
+    }
+
+    /* each section (a run of one kind) has rounded ends and a small gap from whatever comes before and after it */
+    .fv-body pre.fcode .l.git-add:first-child .n::after,
+    .fv-body pre.fcode .l:not(.git-add) + .l.git-add .n::after,
+    .fv-body pre.fcode .l.git-mod:first-child .n::after,
+    .fv-body pre.fcode .l:not(.git-mod) + .l.git-mod .n::after {
+      top: 2px;
+      border-top-left-radius: 3px;
+      border-top-right-radius: 3px
+    }
+
+    .fv-body pre.fcode .l.git-add:not(:has(+ .l.git-add)) .n::after,
+    .fv-body pre.fcode .l.git-mod:not(:has(+ .l.git-mod)) .n::after {
+      bottom: 2px;
+      border-bottom-left-radius: 3px;
+      border-bottom-right-radius: 3px
     }
 
     .fv-body pre.fcode .l.git-del .n::before {
@@ -6528,7 +6542,7 @@
     }
 
     pre.fcode .l .n {
-      color: var(--gutter)
+      color: color-mix(in srgb, var(--gutter) 60%, transparent)      /* faded by colour: opacity would fade the git bar too */
     }
 
     /* the file list on the right: same surface as the file, a line between them */
@@ -8185,7 +8199,7 @@
       box-sizing: border-box;
       width: 100%;
       margin: 0;
-      padding: 10px 4px 10px 0;
+      padding: 2px 4px 18px 0;         /* the text starts as far from the top edge as from the left; the box keeps its height */
       border: 0;
       font: inherit;
       font-size: 14px;
@@ -9521,4 +9535,953 @@
 
     :root[data-theme="light"] .set-card .seg button {
       height: 24px
+    }
+
+    /* thinking level pill, beside the model */
+    .c-bar #thinkPill {
+      color: var(--text2)
+    }
+
+    .c-bar #thinkPill svg {
+      width: 14px;
+      height: 14px
+    }
+
+    .c-bar #thinkPill::after {
+      display: none
+    }
+
+    .c-bar #thinkPill:hover,
+    .c-bar #thinkPill.set {
+      color: var(--text)
+    }
+
+    /* ---------- new-chat screen: the logo and greeting fill the space, the message box sits at the bottom ---------- */
+    main.fresh {
+      justify-content: flex-start
+    }
+
+    main.fresh #chat {
+      flex: 1 1 auto;
+      display: flex
+    }
+
+    main.fresh #chat > .inner {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding-top: 24px;
+      padding-bottom: 24px
+    }
+
+    main.fresh .composer-wrap {
+      padding-bottom: 20px
+    }
+
+    .empty-logo {
+      width: 88px;
+      height: 88px;
+      margin: 0 auto 26px;
+      color: var(--text);
+      opacity: .22;
+      /* fades out towards the bottom */
+      -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 25%, transparent 100%)
+    }
+
+    .empty h1 {
+      font-size: 22px;
+      font-weight: 380;
+      letter-spacing: -.01em;
+      color: var(--text);
+      margin: 0
+    }
+
+    /* ---------- message box bottom bar: model and thinking level read as one control ---------- */
+    .c-bar #modelPill {
+      color: var(--text);
+      padding-right: 2px
+    }
+
+    .c-bar #thinkPill {
+      color: var(--muted);
+      padding-left: 2px
+    }
+
+    .c-bar #thinkPill svg {
+      display: none
+    }
+
+    .c-bar #thinkPill::after {
+      display: block
+    }
+
+    /* no thinking level for this model: the model itself gets the arrow */
+    .c-bar #modelPill:has(~ #thinkPill[hidden])::after {
+      display: block
+    }
+
+    .c-bar #modelPill:has(~ #thinkPill[hidden]) {
+      padding-right: 7px
+    }
+
+    .c-bar #thinkPill:hover,
+    .c-bar #thinkPill.set {
+      color: var(--text2)
+    }
+
+    .c-bar #approvalPill {
+      margin-right: 2px
+    }
+
+    /* ---------- message box, matched to the reference: faint edges, a soft top highlight ----------
+       Measured on the reference: the outer frame is about 6 levels lighter than the page with an edge about 12 levels
+       lighter; the inner box edge is only about 7 levels lighter than the box, and its top highlight about 12. */
+    :root:not([data-theme="light"]) .composer-shell {
+      border-color: color-mix(in srgb, var(--text) 8%, var(--bg));
+      background: color-mix(in srgb, var(--text) 2.5%, var(--bg))
+    }
+
+    :root:not([data-theme="light"]) .composer {
+      border-color: color-mix(in srgb, var(--text) 6%, var(--composer-bg));
+      box-shadow: var(--composer-glass)
+    }
+
+    :root:not([data-theme="light"]) .composer:focus-within {
+      border-color: color-mix(in srgb, var(--text) 12%, var(--composer-bg));
+      box-shadow: var(--composer-glass)
+    }
+
+    /* the soft light line along the top edge: "medium" everywhere it is used (dark mode) */
+    :root:not([data-theme="light"]) {
+      --glass: inset 0 1px 0 rgba(255, 255, 255, .09), inset 0 1.5px 1px -1px rgba(255, 255, 255, .02);
+      --glass-strong: var(--glass);
+      --composer-glass: var(--glass)
+    }
+
+    /* the send button keeps its black arrow when there is nothing to send yet */
+    .send:disabled {
+      color: #111111
+    }
+
+    :root[data-theme="light"] .send:disabled {
+      color: #ffffff
+    }
+
+    /* ---------- a new chat's folder: in the top strip of the message box frame, like the reference ---------- */
+    .shell-top {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 34px;
+      margin-top: -2px
+    }
+
+    .shell-top:has(#browse[hidden]) {
+      display: none
+    }
+
+    .shell-folder {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      padding: 0 8px 0 9px;
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 300
+    }
+
+    .shell-folder svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor
+    }
+
+    .shell-folder::after {
+      content: "";
+      width: 5px;
+      height: 5px;
+      margin: -3px 0 0 2px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+      opacity: .7
+    }
+
+    .shell-folder:hover,
+    .shell-folder.need {
+      color: var(--text)
+    }
+
+    .shell-folder:hover {
+      background: var(--composer-hover)
+    }
+
+    /* the old pill looks (#browse.need and the light-theme pill) do not apply here */
+    #browse.shell-folder.need,
+    :root[data-theme="light"] #browse.shell-folder,
+    :root[data-theme="light"] #browse.shell-folder.need {
+      background: transparent;
+      box-shadow: none
+    }
+
+    :root[data-theme="light"] #browse.shell-folder:hover {
+      background: var(--composer-hover)
+    }
+
+    /* ---------- reply text, matched to the second reference (plan view) ----------
+       Regular weight instead of thin, a step larger, soft light grey instead of pure white, with headings and bold
+       in brighter semibold; more air between paragraphs and before headings. Inline code is warm tan on a faint
+       warm tint. */
+    .msg.ai .md {
+      font-size: 15px;
+      line-height: 1.65;
+      font-weight: 380
+    }
+
+    :root:not([data-theme="light"]) .msg.ai .md {
+      color: #d4d4d4
+    }
+
+    .msg.ai .md strong,
+    .msg.ai .md p.md-label,
+    .msg.ai .md h1,
+    .msg.ai .md h2,
+    .msg.ai .md h3,
+    .msg.ai .md h4 {
+      font-weight: 600
+    }
+
+    :root:not([data-theme="light"]) .msg.ai .md strong,
+    :root:not([data-theme="light"]) .msg.ai .md p.md-label,
+    :root:not([data-theme="light"]) .msg.ai .md h1,
+    :root:not([data-theme="light"]) .msg.ai .md h2,
+    :root:not([data-theme="light"]) .msg.ai .md h3,
+    :root:not([data-theme="light"]) .msg.ai .md h4 {
+      color: #f2f2f2
+    }
+
+    .msg.ai .md h1 { font-size: 1.55em; letter-spacing: -.02em; margin: 1.1em 0 .55em }
+    .msg.ai .md h2 { font-size: 1.32em; letter-spacing: -.015em; margin: 1.7em 0 .55em }
+    .msg.ai .md h3 { font-size: 1.12em; letter-spacing: -.01em; margin: 1.5em 0 .45em }
+
+    .msg.ai .md p { margin: 0 0 1em }
+
+    .msg.ai .md p.md-label { margin: 1.3em 0 .35em }
+
+    .msg.ai .md ul,
+    .msg.ai .md ol {
+      padding-left: 1.35em;
+      margin: 0 0 1em
+    }
+
+    .msg.ai .md li { margin: .2em 0 }
+
+    .msg.ai .md li::marker { color: #9a9a9a }
+
+    :root:not([data-theme="light"]) .msg.ai .md :not(pre) > code:not(.fileref):not(.fmiss) {
+      color: #d9c48e;
+      background: rgba(217, 196, 142, .07);
+      border-color: rgba(217, 196, 142, .16);
+      font-size: .86em;
+      padding: 1px 6px
+    }
+
+    /* model + thinking level: one hover area with even padding (they were two pills with lopsided gaps) */
+    .c-bar .mt-group {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      border-radius: 7px;
+      transition: background .12s
+    }
+
+    .c-bar .mt-group:hover {
+      background: var(--composer-hover)
+    }
+
+    .c-bar .mt-group .pill,
+    .c-bar .mt-group .pill:hover,
+    :root[data-theme="light"] .c-bar .mt-group .pill:hover {
+      background: transparent
+    }
+
+    .c-bar .mt-group #modelPill {
+      padding: 0 3px 0 8px
+    }
+
+    .c-bar .mt-group #thinkPill {
+      padding: 0 8px 0 3px
+    }
+
+    /* only the model (no thinking level): even padding on both sides */
+    .c-bar .mt-group #modelPill:has(~ #thinkPill[hidden]) {
+      padding: 0 8px
+    }
+
+    /* model and thinking level as two separate controls, each with even padding and its own arrow */
+    .c-bar .mt-group {
+      gap: 4px
+    }
+
+    .c-bar .mt-group:hover {
+      background: transparent
+    }
+
+    .c-bar .mt-group #modelPill,
+    .c-bar .mt-group #thinkPill,
+    .c-bar .mt-group #modelPill:has(~ #thinkPill[hidden]) {
+      padding: 0 8px
+    }
+
+    .c-bar .mt-group .pill:hover,
+    :root[data-theme="light"] .c-bar .mt-group .pill:hover {
+      background: var(--composer-hover)
+    }
+
+    .c-bar .mt-group #modelPill::after {
+      display: block
+    }
+
+    /* a new chat's folder: on the left of the top strip, as a filled pill */
+    .shell-top {
+      justify-content: flex-start;
+      height: 36px;
+      padding: 0 4px;
+      margin-top: 0
+    }
+
+    #browse.shell-folder,
+    #browse.shell-folder.need {
+      height: 26px;
+      padding: 0 10px 0 9px;
+      border-radius: 8px;
+      background: var(--composer-hover);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent)
+    }
+
+    #browse.shell-folder:hover {
+      background: color-mix(in srgb, var(--text) 10%, var(--composer-bg))
+    }
+
+    :root[data-theme="light"] #browse.shell-folder,
+    :root[data-theme="light"] #browse.shell-folder.need {
+      background: #ffffff;
+      box-shadow: inset 0 0 0 1px var(--line2)
+    }
+
+    :root[data-theme="light"] #browse.shell-folder:hover {
+      background: var(--composer-hover)
+    }
+
+    /* ---------- sizes, weights and colours matched to the Antigravity reference ----------
+       Measured on the reference against its reply text (= our 15px): sidebar rows, the message box and "Worked for"
+       are the same size as reply text; project names a touch smaller; section labels, times and the model name
+       about 0.8x. Everything is regular weight (bold is 600). Colours from the reference's text: reply text near
+       white, sidebar chats light grey, project names and labels mid grey, the placeholder dimmer. */
+    .msg.ai .md,
+    .msg.user .bubble,
+    .thinking,
+    .tools .step {
+      font-weight: 400
+    }
+
+    .msg.ai .md,
+    .msg.user .bubble {
+      font-size: 15px
+    }
+
+    :root:not([data-theme="light"]) .msg.ai .md {
+      color: #ececec
+    }
+
+    .msg.ai .md strong,
+    .msg.ai .md p.md-label {
+      font-weight: 600
+    }
+
+    .msg.ai .md h1 { font-size: 1.45em }
+    .msg.ai .md h2 { font-size: 1.12em; margin-top: 1.5em }
+    .msg.ai .md h3 { font-size: 1.05em; margin-top: 1.4em }
+
+    .tools-head .sum {
+      font-size: 14.5px;
+      font-weight: 400
+    }
+
+    :root:not([data-theme="light"]) .tools-head .sum {
+      color: #b9b9b9
+    }
+
+    /* message box */
+    .in-mirror,
+    .in-wrap textarea {
+      font-size: 15px;
+      font-weight: 400
+    }
+
+    :root:not([data-theme="light"]) .composer textarea::placeholder {
+      color: #737373
+    }
+
+    .c-bar .pill {
+      font-size: 12.5px;
+      font-weight: 400
+    }
+
+    :root:not([data-theme="light"]) .c-bar #modelPill {
+      color: #b7b7b7
+    }
+
+    /* sidebar */
+    #newChat span,
+    #settingsBtn span,
+    .sess .t {
+      font-size: 15px;
+      font-weight: 400
+    }
+
+    .sess {
+      min-height: 34px
+    }
+
+    .g-name {
+      font-size: 14px;
+      font-weight: 400
+    }
+
+    #sideLabel,
+    .label .lbl-t {
+      font-size: 12.5px;
+      font-weight: 400
+    }
+
+    .sess .when {
+      font-size: 12px;
+      font-weight: 400
+    }
+
+    :root:not([data-theme="light"]) #newChat span { color: #ececec }
+    :root:not([data-theme="light"]) .sess .t,
+    :root:not([data-theme="light"]) #settingsBtn span { color: #bcbcbc }
+    :root:not([data-theme="light"]) .sess.active .t { color: #ebebeb }
+    :root:not([data-theme="light"]) .g-name { color: #858585 }
+    :root:not([data-theme="light"]) #sideLabel,
+    :root:not([data-theme="light"]) .label .lbl-t { color: #818181 }
+    :root:not([data-theme="light"]) .sess .when { color: #858585 }
+
+    /* the git branch in the top bar (Settings -> Appearance -> Git branch), left of the find button */
+    .top-right #branchPill.in-top {
+      height: 26px;
+      padding: 0 8px;
+      margin-right: 4px;
+      gap: 6px;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 400
+    }
+
+    .top-right #branchPill.in-top:hover {
+      background: var(--hover);
+      color: var(--text)
+    }
+
+    .top-right #branchPill.in-top svg {
+      width: 13px;
+      height: 13px
+    }
+
+    .top-right #branchPill.in-top .v {
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    /* the folder pill follows the frame's rounded corner: fully round ends, and the same 5px gap from the frame's
+       top and left edges as the message box keeps from the frame */
+    .shell-top {
+      padding: 0;
+      height: 36px;
+      align-items: flex-start;
+      padding-top: 0
+    }
+
+    #browse.shell-folder,
+    #browse.shell-folder.need {
+      border-radius: 999px;
+      padding: 0 11px 0 10px
+    }
+
+    .shell-top {
+      height: 32px                    /* 26px pill + the same 6px gap above the message box as around it */
+    }
+
+    /* ---------- sidebar and top bar sizes, matched to the reference ----------
+       Reference: "New Conversation" is a 37px row, chat and project rows are ~40px apart, icons ~16px with a 12px gap
+       before the text. The top bar's icon buttons grow a little to match. */
+    #newChat {
+      height: 38px;
+      padding: 0 12px;
+      gap: 12px;
+      border-radius: 10px
+    }
+
+    #newChat svg {
+      width: 16px;
+      height: 16px
+    }
+
+    .new-row {
+      padding-bottom: 10px
+    }
+
+    .sess {
+      min-height: 38px;
+      border-radius: 9px
+    }
+
+    .g-head {
+      height: 36px;
+      border-radius: 9px
+    }
+
+    .g-head .g-ic {
+      width: 16px;
+      height: 16px
+    }
+
+    header .icon-btn,
+    .top-tools .icon-btn,
+    #menu,
+    .top-right .icon-btn {
+      width: 30px;
+      height: 30px
+    }
+
+    header .icon-btn svg,
+    .top-tools .icon-btn svg,
+    #menu svg,
+    .top-right .icon-btn svg {
+      width: 17px;
+      height: 17px
+    }
+
+    @media (min-width:761px) {
+      #menu { top: 4px }
+      .top-tools { top: 4px }
+      .header-logo { top: 7px }
+    }
+
+    /* sidebar chat rows: title, time and the "…" button share the row's vertical middle, and the title starts exactly
+       under the project name */
+    .sess {
+      min-height: 38px;
+      padding: 9px 8px 9px 32px
+    }
+
+    .g-items.flat .sess {
+      padding-left: 12px
+    }
+
+    .sess .when,
+    .sess .more {
+      top: 19px;
+      transform: translateY(-50%)
+    }
+
+    .sess .when {
+      line-height: 1
+    }
+
+    /* Search: a row like New Conversation, right under it (the top-bar search button is no longer shown) */
+    .new-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px
+    }
+
+    #sideSearch {
+      height: 38px;
+      padding: 0 12px;
+      gap: 12px;
+      border-radius: 10px;
+      font-weight: 400
+    }
+
+    #sideSearch svg {
+      width: 16px;
+      height: 16px
+    }
+
+    #sideSearch span {
+      flex: 1;
+      font-size: 15px
+    }
+
+    :root:not([data-theme="light"]) #sideSearch span {
+      color: #ececec
+    }
+
+    #sideSearch kbd {
+      font: inherit;
+      font-size: 11.5px;
+      color: var(--muted)
+    }
+
+    #searchBtn {
+      display: none !important
+    }
+
+    body.collapsed header {
+      padding-left: 108px                /* one top-bar button fewer: the logo, sidebar and import buttons */
+    }
+
+    /* the chat Gemini is working in: the same soft dot as the working indicator, standing still (no pulse) */
+    .sess .run-dot {
+      left: 12px;
+      width: 11px;
+      height: 11px;
+      margin-top: -5.5px;
+      background: linear-gradient(135deg, var(--grad-a), var(--gem-green, #81c995) 50%, var(--grad-b));
+      box-shadow: none;
+      animation: none;
+      -webkit-mask-image: radial-gradient(circle closest-side, #000 45%, transparent 100%);
+      mask-image: radial-gradient(circle closest-side, #000 45%, transparent 100%)
+    }
+
+    /* ---------- topic sections: a header per topic, its steps indented under it ---------- */
+    .tsec {
+      margin: 4px 0 6px
+    }
+
+    .tsec-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 34px;
+      padding: 5px 8px;
+      margin-left: -8px;
+      border-radius: 8px;
+      text-align: left;
+      color: var(--text);
+      font-size: 14.5px
+    }
+
+    .tsec-head:hover {
+      background: var(--hover)
+    }
+
+    .tsec-ic {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 16px;
+      height: 16px;
+      color: var(--ok, #34c77b)
+    }
+
+    .tsec-ic svg {
+      width: 15px;
+      height: 15px
+    }
+
+    .tsec-ic[data-k="fail"] {
+      color: var(--gem-red, #e5534b)
+    }
+
+    .tsec-head.gw-here .tsec-ic {
+      opacity: 0                       /* the working circle stands here */
+    }
+
+    .tsec-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--grad-a), var(--gem-green, #81c995) 50%, var(--grad-b));
+      -webkit-mask-image: radial-gradient(circle closest-side, #000 45%, transparent 100%);
+      mask-image: radial-gradient(circle closest-side, #000 45%, transparent 100%)
+    }
+
+    .tsec-title {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500
+    }
+
+    .tsec-meta {
+      margin-left: auto;
+      padding-left: 12px;
+      color: var(--muted);
+      font-size: 12.5px;
+      white-space: nowrap
+    }
+
+    .tsec-caret {
+      flex: none;
+      width: 6px;
+      height: 6px;
+      margin: -3px 4px 0 0;
+      border: solid var(--muted);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(-45deg);
+      transition: transform .2s var(--ease)
+    }
+
+    .tsec.open .tsec-caret {
+      transform: rotate(45deg)
+    }
+
+    .tsec.empty .tsec-caret {
+      visibility: hidden
+    }
+
+    .tsec-body {
+      display: none;
+      margin: 2px 0 10px 7px;
+      padding: 2px 0 2px 18px;
+      border-left: 1px solid var(--line2)
+    }
+
+    .tsec.open .tsec-body {
+      display: block
+    }
+
+    .tsec-sum {
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin: 0 0 6px
+    }
+
+    .msg.ai .md.tsec-sum {
+      font-size: 13.5px;
+      color: var(--muted)
+    }
+
+    .tsec-sum > :last-child {
+      margin-bottom: 0
+    }
+
+    /* inside a section the steps need no "N steps" row of their own */
+    .tsec .tools > .tools-head {
+      display: none
+    }
+
+    /* ---------- topic sections: the working line under the active header, short step lists ---------- */
+    .tsec > .thinking.in-tsec {
+      margin: -6px 0 4px 26px;
+      padding: 0;
+      min-height: 0;
+      font-size: 12.5px
+    }
+
+    .tsec > .thinking.in-tsec .gw-slot {
+      display: none
+    }
+
+    .tsec-hide {
+      display: none !important
+    }
+
+    .tsec-more {
+      display: block;
+      margin: 2px 0 4px;
+      padding: 2px 0;
+      color: var(--muted);
+      font-size: 12.5px
+    }
+
+    .tsec-more:hover {
+      color: var(--text)
+    }
+
+    /* the topic summary: two lines, the rest on click */
+    .tsec-sum {
+      cursor: pointer;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden
+    }
+
+    .tsec-sum.full {
+      display: block;
+      cursor: default
+    }
+
+    .tsec-sum.full > * {
+      margin-bottom: .6em
+    }
+
+    .tsec-sum:not(.full) > * {
+      display: inline;
+      margin: 0
+    }
+
+    .tsec > .thinking.in-tsec .timer {
+      display: none                    /* the section header already shows the time */
+    }
+
+    /* message dots: hidden until you scroll the chat (or point at them) */
+    .turn-nav {
+      opacity: 0;
+      transition: opacity .35s var(--ease)
+    }
+
+    .turn-nav.show,
+    .turn-nav:hover {
+      opacity: 1;
+      transition-duration: .15s
+    }
+
+    /* link warning: buttons on one line each, never wrapping their text */
+    .lk-dialog .bot .btn {
+      white-space: nowrap
+    }
+
+    .lk-dialog .bot .btn[data-a="trust"],
+    .lk-dialog .bot .btn:first-child {
+      margin-right: auto
+    }
+
+    /* link warning: a plain solid sign beside the title, a little larger than the text */
+    .lk-dialog .lk-title {
+      gap: 10px;
+      font-size: 16.5px
+    }
+
+    .lk-dialog .lk-sign {
+      width: 26px;
+      height: 26px
+    }
+
+    /* ---------- the right panel as its own card beside the chat (wide window) ----------
+       A gap of the app frame between the chat and the panel, both fully rounded, and the panel one shade lighter
+       than the chat, so the two never blur into one surface. */
+    :root {
+      --panel-bg: color-mix(in srgb, var(--text) 3%, var(--bg))
+    }
+
+    @media (min-width:1101px) {
+      body:has(#diffPanel.open):not(.panel-max) main {
+        border-radius: 12px
+      }
+
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        margin-left: 8px;
+        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--text) 9%, var(--bg));
+        background: var(--panel-bg)
+      }
+
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .files-body,
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .diff-body {
+        border-radius: 0 0 11px 11px;
+        background: var(--panel-bg)
+      }
+
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .dfile-head {
+        background: var(--panel-bg)
+      }
+    }
+
+    /* everything inside the panel card uses the panel's shade (file list, code view, tabs, diffs): the panel's own
+       --bg / --code / --surface are the panel colour, so no inner area falls back to the chat's colour */
+    @media (min-width:1101px) {
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        --bg: var(--panel-bg);
+        --code: var(--panel-bg);
+        --surface: var(--panel-bg)
+      }
+    }
+
+    /* the card's content fills the whole card (the tabs row sits in the strip above it), so it is rounded on all
+       four corners: no square corner poking out past the card's rounded edge */
+    @media (min-width:1101px) {
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .files-body,
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .diff-body {
+        border-radius: 11px;
+        overflow: hidden
+      }
+
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel .diff-body {
+        overflow: auto                 /* the review list scrolls inside the rounded card */
+      }
+    }
+
+    /* the chat card keeps all four rounded corners beside the panel card (its message box area included), and the
+       panel stands out more: a clearer step lighter than the chat, with a visible edge */
+    :root {
+      --panel-bg: color-mix(in srgb, var(--text) 5.5%, var(--bg))
+    }
+
+    @media (min-width:1101px) {
+      body:has(#diffPanel.open):not(.panel-max) main:not(.fresh) .composer-wrap {
+        border-bottom-right-radius: 12px
+      }
+
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        border-color: color-mix(in srgb, var(--text) 13%, var(--bg))
+      }
+    }
+
+    /* a folder opened from the chat: selected in the tree, with a short pulse when it is first shown */
+    .frow.revealed {
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent)
+    }
+
+    .frow.revealed .fn {
+      color: var(--text)
+    }
+
+    .frow.flash {
+      animation: frowFlash 1.4s var(--ease)
+    }
+
+    @keyframes frowFlash {
+      0%, 30% { background: color-mix(in srgb, var(--accent) 38%, transparent) }
+      100% { background: color-mix(in srgb, var(--accent) 16%, transparent) }
+    }
+
+    /* the right panel is a step darker than the chat in dark mode (the chat #101010, the panel about #0a0a0a);
+       light mode keeps it a shade greyer than the white chat */
+    :root:not([data-theme="light"]) {
+      --panel-bg: color-mix(in srgb, #000 40%, var(--bg))
+    }
+
+    @media (min-width:1101px) {
+      :root:not([data-theme="light"]) body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        border-color: color-mix(in srgb, var(--text) 11%, #101010)
+      }
+    }
+
+    /* the right panel: the same colour as the chat, set apart by the gap and a brighter edge */
+    :root:not([data-theme="light"]) {
+      --panel-bg: var(--bg)
+    }
+
+    @media (min-width:1101px) {
+      :root:not([data-theme="light"]) body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        border-color: #333
+      }
+    }
+
+    /* the right panel's edge is the same as the chat card's */
+    @media (min-width:1101px) {
+      :root:not([data-theme="light"]) body:has(#diffPanel.open):not(.panel-max) #diffPanel,
+      body:has(#diffPanel.open):not(.panel-max) #diffPanel {
+        border-color: var(--line)
+      }
     }

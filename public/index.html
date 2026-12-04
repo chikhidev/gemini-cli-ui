@@ -49,12 +49,13 @@
     <div class="brand">
       <button class="icon-btn" id="collapse" title="Close sidebar"><svg viewBox="0 0 24 24">
           <rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" />
+          <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" /><path d="M6 4.9h3v14.2H6A2.1 2.1 0 0 1 3.9 17V7A2.1 2.1 0 0 1 6 4.9z" fill="currentColor" />
         </svg></button>
       <span class="brand-gap"></span>
     </div>
     <div class="new-row">
       <button class="side-act" id="newChat" title="New Conversation"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg><span>New Conversation</span></button>
+      <button class="side-act" id="sideSearch" title="Search chats (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
     </div>
     <div class="search-box">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
@@ -90,7 +91,7 @@
       <button class="icon-btn menu-btn" id="menu" title="Toggle sidebar (Ctrl+B)">
         <svg viewBox="0 0 24 24">
           <rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
-          <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" />
+          <path d="M9 4v16" stroke="currentColor" stroke-width="1.8" /><path d="M6 4.9h3v14.2H6A2.1 2.1 0 0 1 3.9 17V7A2.1 2.1 0 0 1 6 4.9z" fill="currentColor" />
         </svg>
       </button>
       <div class="top-tools" id="topTools">
@@ -142,6 +143,12 @@
       </button>
       </div>
       <div class="composer-shell">
+        <!-- a new chat's folder, in the top strip of the frame (hidden once the chat has started: see syncPills) -->
+        <div class="shell-top">
+          <button class="shell-folder" id="browse" title="Working directory">
+            <svg><use href="#i-folder" /></svg><span class="v" id="cwdLabel">Choose folder</span>
+          </button>
+        </div>
         <div class="composer">
           <div class="in-wrap"><div class="in-mirror" id="inMirror" aria-hidden="true"></div><textarea id="input" rows="1" placeholder="Ask anything, / for actions"></textarea></div>
           <div class="c-bar">
@@ -150,16 +157,8 @@
               <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14" />
             </svg>
           </button>
-                  <label class="pill" id="approvalPill" data-tip="Approval mode  ·  Shift+Tab">
-            <svg viewBox="0 0 24 24" id="approvalIcon"></svg>
-            <span class="v" id="approvalLabel"></span>
-            <select id="approval">
-              <option value="yolo">Auto-approve</option>
-              <option value="auto_edit">Auto-edit</option>
-              <option value="plan">Plan</option>
-            </select>
-          </label>
-          <span class="c-gap"></span>
+          <!-- model and thinking level: one control to the eye, one hover area -->
+          <span class="mt-group">
           <label class="pill ghost-pill" id="modelPill" data-tip="Select model">
             <span class="v" id="modelLabel"></span>
             <select id="model">
@@ -167,6 +166,17 @@
               <option value="">Auto (CLI default)</option>
             </select>
           </label>
+          <label class="pill ghost-pill" id="thinkPill" data-tip="Thinking level: how long Gemini reasons before it answers" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2v.5h5V16c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>
+            <span class="v" id="thinkLabel"></span>
+            <select id="thinking">
+              <option value="">Default</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          </span>
         
           <button class="quota-ring" id="quotaPill" title="Daily model quota" hidden>
             <svg viewBox="0 0 36 36">
@@ -175,6 +185,16 @@
                 stroke-linecap="round" transform="rotate(-90 18 18)" />
             </svg>
           </button>
+          <span class="c-gap"></span>
+          <label class="pill" id="approvalPill" data-tip="Approval mode  ·  Shift+Tab">
+            <svg viewBox="0 0 24 24" id="approvalIcon"></svg>
+            <span class="v" id="approvalLabel"></span>
+            <select id="approval">
+              <option value="yolo">Auto-approve</option>
+              <option value="auto_edit">Auto-edit</option>
+              <option value="plan">Plan</option>
+            </select>
+          </label>
           <button class="clip mic" id="micBtn" title="Voice input: speak to type (click again to stop)" hidden>
             <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a3 3 0 0 0-3 3v5.5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20M9 20h6"/></svg>
           </button>
@@ -204,13 +224,6 @@
       </div>
       <div id="quotaBody"></div>
     </div>
-      <div class="under-row">
-        <button class="pill" id="browse" title="Working directory">
-          <svg>
-            <use href="#i-folder" />
-          </svg><span class="v" id="cwdLabel">Choose folder</span>
-        </button>
-      </div>
       
     </div>
   </main>
@@ -324,6 +337,22 @@
               <button class="switch" id="notifySwitch" title="Notify me when Gemini finishes"></button>
             </div>
           </div>
+          <h3>Gemini memory</h3>
+          <p class="set-sec-desc">Saved in Gemini's own settings, so it also applies to <code>gemini</code> in the terminal.</p>
+          <div class="set-card">
+            <div class="set-row">
+              <div class="set-label">
+                <span class="set-label-text">Compress the conversation at</span>
+                <span class="set-desc" id="compressNote">How full the context window gets before Gemini summarises older messages. Each summary loses details, so lower means it forgets more often.</span>
+              </div>
+              <select id="compressSel" class="glass-btn">
+                <option value="">Gemini default (50%)</option>
+                <option value="0.3">30% full</option>
+                <option value="0.5">50% full</option>
+                <option value="0.7">70% full</option>
+              </select>
+            </div>
+          </div>
           <h3>Voice input</h3>
           <p class="set-sec-desc">Speech recognition and dictation preferences.</p>
           <div class="set-card">
@@ -429,6 +458,16 @@
                 <button id="primaryReset" class="set-reset" title="Back to the default color">Reset</button>
                 <input type="color" id="primaryColor" class="color-circle">
               </span>
+            </div>
+            <div class="set-row">
+              <div class="set-label">
+                <span class="set-label-text">Git branch</span>
+                <span class="set-desc">Where the current git branch is shown.</span>
+              </div>
+              <select class="glass-btn" id="branchPos">
+                <option value="top">Top bar</option>
+                <option value="bottom">Under the message box</option>
+              </select>
             </div>
             <div class="set-row">
               <div class="set-label">

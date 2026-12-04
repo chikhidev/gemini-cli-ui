@@ -539,7 +539,7 @@
     async function refreshTree() {
       const box = $('fileTree');
       if (!treeCwd || treeCwd !== $('cwd').value.trim() || !box.childElementCount || $('fxFilter').value.trim()) return;
-      const scroll = box.scrollTop;
+      const scroll = box.scrollTop, startedAt = Date.now();
       const shown = () => [...box.querySelectorAll('[data-dir]')].filter(c => !c.hidden && !c.closest('[hidden]'));
       const done = new Set();
       for (let pass = 0; pass < 6; pass++) {           // a redrawn folder can bring back open sub-folders
@@ -547,7 +547,7 @@
         if (!todo.length) break;
         for (const c of todo) { done.add(c.dataset.dir); if (c.isConnected) await fillDir(c, c.dataset.dir, +c.dataset.depth, true); }
       }
-      box.scrollTop = scroll;
+      if (!(treeRevealAt > startedAt)) box.scrollTop = scroll;     // a folder reveal meanwhile keeps its scroll
       markTreeChanges(); markActiveRow();
     }
     // The open file is shown in the list: its folders are expanded (loading them as needed), and the row is
@@ -555,6 +555,7 @@
     let revealSeq = 0;
     async function revealInTree(abs, cwd) {
       if (!treeCwd || (cwd || '') !== treeCwd || $('fxFilter').value.trim()) return;
+      if (revealedRel) return;            // a folder from the chat is being shown: the open file does not pull the list away
       const rel = relPath(abs, cwd).replace(/\\/g, '/');
       if (!rel || isAbs(rel) || rel.startsWith('..')) return;
       const seq = ++revealSeq, parts = rel.split('/').filter(Boolean);
@@ -621,8 +622,57 @@
       const fb = $('filesBody');
       if (fb.classList.contains('narrow')) fb.dataset.sideOpen = '1'; else { sideHidden = false; store.set('gui.fxSideHidden', false); }
       fitFilesLayout();
-      renderTree();
+      // then the folder is scrolled to and highlighted. Opening the panel can redraw the tree again a moment later
+      // (open tabs being restored, the tree refreshing), so the highlight is kept by revealedRel and put back on
+      // every redraw, and the scroll waits until the tree has settled.
+      revealedRel = parts.join('/');
+      revealSeq++;                         // cancels a reveal of the open file still in progress
+      const want = revealedRel;
+      Promise.resolve(renderTree()).then(async () => {
+        let stableFor = 0, last = null;
+        for (let i = 0; i < 40 && revealedRel === want; i++) {          // up to 4 seconds
+          const row = revealRow();
+          if (row && row === last) stableFor++; else stableFor = 0;
+          last = row;
+          if (row && stableFor >= 3) {                                  // the same row for 300 ms: the tree is settled
+            centerReveal(row);
+            row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+            // for a few more seconds, anything else that moves the list (a late redraw, the open file) is undone,
+            // unless you scroll the list yourself
+            const box = $('fileTree'); let mine = false;
+            const stop = () => { mine = true; };
+            box.addEventListener('wheel', stop, {once: true, passive: true});
+            box.addEventListener('pointerdown', stop, {once: true});
+            for (let k = 0; k < 30 && !mine && revealedRel === want; k++) {
+              await new Promise(r => setTimeout(r, 100));
+              const cur = revealRow();
+              if (!cur) continue;
+              const b = box.getBoundingClientRect(), rr = cur.getBoundingClientRect();
+              if (rr.top < b.top || rr.bottom > b.bottom) centerReveal(cur);
+            }
+            box.removeEventListener('wheel', stop); box.removeEventListener('pointerdown', stop);
+            return;
+          }
+          await new Promise(r => setTimeout(r, 100));
+        }
+      });
     }
+    let revealedRel = null, treeRevealAt = 0;
+    function centerReveal(row) { treeRevealAt = Date.now(); row.scrollIntoView({block: 'center'}); }
+    function revealRow() {
+      if (!revealedRel) return null;
+      const row = [...$('fileTree').querySelectorAll('.frow')].find(r => r.dataset.rel === revealedRel);
+      $('fileTree').querySelectorAll('.frow.revealed').forEach(r => { if (r !== row) r.classList.remove('revealed'); });
+      row?.classList.add('revealed');
+      return row || null;
+    }
+    // a redraw of the tree keeps the folder highlighted
+    new MutationObserver(() => { if (revealedRel) revealRow(); }).observe($('fileTree'), {childList: true, subtree: true});
+    // clicking anything in the tree ends the highlight
+    $('fileTree').addEventListener('click', () => {
+      revealedRel = null;
+      $('fileTree').querySelectorAll('.frow.revealed').forEach(x => x.classList.remove('revealed'));
+    });
     // Files Gemini changed are tinted in the tree, and so are the folders that contain them.
     const STATUS_LETTER = {modified: 'M', added: 'A', new: 'U', renamed: 'R', copied: 'C', conflicted: '!'};
     function markTreeChanges() {

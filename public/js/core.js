@@ -221,8 +221,19 @@
       });
       return out.join('\n');
     }
+    // Gemini sometimes wraps its end-of-reply summary (Done: / Not done: / Noticed: / Next action:) in a code block,
+    // copying a template it was shown. That is text, not code: the fences are dropped and the labels made bold.
+    const FOOTER_LABEL = /^\s*(Done|Not done|Noticed|Next action|Next actions)\s*:\s*$/i;
+    function unfenceFooter(text) {
+      return String(text || '').replace(/(^|\n)[ \t]*```[\w+-]*[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t]*(?=\n|$)/g, (all, lead, body) => {
+        const lines = body.split('\n');
+        const labels = lines.filter(l => FOOTER_LABEL.test(l)).length;
+        if (labels < 2 || !lines.every(l => !l.trim() || FOOTER_LABEL.test(l) || /^\s*[-*\d]/.test(l))) return all;
+        return lead + '\n' + lines.map(l => FOOTER_LABEL.test(l) ? '\n**' + l.trim() + '**' : l).join('\n') + '\n';
+      });
+    }
     function renderMarkdown(text) {
-      const {text: prepared, math} = extractMath(separateLabels(text));
+      const {text: prepared, math} = extractMath(separateLabels(unfenceFooter(text)));
       const html = DOMPurify.sanitize(marked.parse(prepared));
       return restoreMath(html, math);
     }

@@ -128,6 +128,16 @@
     }
     applyFonts();
 
+    // Where the git branch shows: the top bar (default, left of the find button) or under the message box.
+    function applyBranchPos() {
+      const pill = $('branchPill'), top = store.get('gui.branchPos', 'top') === 'top';
+      const host = top ? document.querySelector('.top-right') : document.querySelector('.composer-foot');
+      if (!pill || !host) return;
+      if (top) host.prepend(pill); else host.append(pill);
+      pill.classList.toggle('in-top', top);
+    }
+    applyBranchPos();
+
     // Chat column width (messages, input and the rows around it all follow --chat-w).
     function applyChatWidth() {
       const w = store.get('gui.chatW', '940px');
@@ -199,6 +209,11 @@
       dl.value = store.get('gui.dictLang', 'en-US');
       if (dl.selectedIndex < 0) dl.value = 'en-US';
       dl.onchange = () => store.set('gui.dictLang', dl.value);
+      syncCompression();
+      const bp = $('branchPos');
+      bp.value = store.get('gui.branchPos', 'top');
+      if (bp.selectedIndex < 0) bp.value = 'top';
+      bp.onchange = () => { store.set('gui.branchPos', bp.value); applyBranchPos(); };
       const cw = $('chatWidth');
       cw.value = store.get('gui.chatW', '940px');
       if (cw.selectedIndex < 0) cw.value = '940px';
@@ -219,6 +234,31 @@
       syncThemeSeg(); syncBell();
       $('settings').classList.add('open');
     }
+    // Gemini memory: the compression threshold lives in ~/.gemini/settings.json (see server.js compressionSetting)
+    async function syncCompression() {
+      const sel = $('compressSel');
+      let d;
+      try { d = await (await fetch('/api/compression')).json(); } catch { d = {error: 'Could not reach the server'}; }
+      if (d.error) { sel.disabled = true; sel.title = d.error; return; }
+      sel.disabled = false; sel.title = '';
+      sel.querySelector('option[data-custom]')?.remove();
+      const v = d.compressionThreshold;
+      if (v != null && ![...sel.options].some(o => o.value === String(v))) {
+        const o = document.createElement('option'); o.value = String(v); o.dataset.custom = '1';
+        o.textContent = Math.round(v * 100) + '% full (your setting)'; sel.append(o);
+      }
+      sel.value = v == null ? '' : String(v);
+    }
+    $('compressSel').onchange = async () => {
+      const sel = $('compressSel');
+      try {
+        const d = await (await fetch('/api/compression', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({value: sel.value ? Number(sel.value) : null})})).json();
+        if (d.error) throw new Error(d.error);
+        toast('Saved. New messages use it.');
+      } catch (e) { toast(e.message.includes('Unexpected') ? 'Restart Gemini Studio to change this setting' : e.message); }
+      syncCompression();
+    };
     const closeSettings = () => $('settings').classList.remove('open');
 
     // ---------- gradient ----------

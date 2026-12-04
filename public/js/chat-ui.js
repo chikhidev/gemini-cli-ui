@@ -98,6 +98,12 @@
     $('sessions').addEventListener('scroll', closeChatMenu);
     window.addEventListener('resize', closeChatMenu);
 
+    // Gemini is kept running between messages (server: acp.js). Opening a chat or a folder gets it ready in the
+    // background, so the first message does not wait for Gemini to start.
+    function warmGemini(cwd, sessionId) {
+      if (!cwd) return;
+      fetch('/api/warm', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({cwd, sessionId: sessionId || null})}).catch(() => {});
+    }
     function newChat() {
       detachRun();
       setNextPrompt(null);
@@ -155,6 +161,7 @@
       loadContext(s.id);
       resetChangesPanel();
       $('cwd').value = s.cwd; $('cwd').disabled = true; syncPills();
+      warmGemini(s.cwd, s.id);
       renderSessions(); updateHint();
       renderLoading();
       const shownAt = performance.now();
@@ -271,6 +278,14 @@
     // scrolls to it.
     const turnNav = document.createElement('div'); turnNav.className = 'turn-nav'; turnNav.hidden = true;
     const turnTip = document.createElement('div'); turnTip.className = 'turn-tip'; turnTip.hidden = true;
+    // The dots stay out of sight while you read: they fade in while the chat scrolls (or the mouse is on them)
+    // and fade out a moment after it stops.
+    let turnNavIdle = null;
+    $('chat').addEventListener('scroll', () => {
+      turnNav.classList.add('show');
+      clearTimeout(turnNavIdle);
+      turnNavIdle = setTimeout(() => turnNav.classList.remove('show'), 1200);
+    }, {passive: true});
     document.querySelector('main').append(turnNav, turnTip);
     let turnDots = [];
     function buildTurnNav() {
@@ -325,7 +340,9 @@
       $('log').innerHTML = '<div class="chat-loading" role="progressbar" aria-label="Loading chat"><span class="cl-bar"></span></div>';
     }
     function renderEmpty() {
-      $('log').innerHTML = '<div class="empty"><h1>What are we building?</h1></div>';
+      $('log').innerHTML = '<div class="empty"><svg class="empty-logo" viewBox="0 0 180 180" fill="currentColor" aria-hidden="true">'
+        + '<path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></svg>'
+        + '<h1>Hi there, what can we get done today?</h1></div>';
     }
     // Long messages collapse to a fixed height with a fade-out and a chevron to expand.
     const CLAMP_PX = 200;
@@ -788,6 +805,8 @@
 
     // The working Gemini logo. Its gradient drifts softly between the app's light and darker red (each stop on its
     // own clock, so the blend keeps changing); the turn and the hops are CSS.
+    // The working indicator: a circle with the logo's animation (the slow colour-shifting gradient, the turn, the
+    // little hops) that walks from step to step.
     let gwSeq = 0;
     function gemWalker() {
       const id = 'gwg' + (++gwSeq);
@@ -801,7 +820,10 @@
       w.setAttribute('aria-hidden', 'true');
       w.innerHTML = `<div class="gw-hop"><div class="gw-bob"><svg viewBox="0 0 24 24"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">`
         + stop(0, 0) + stop(.5, -2.3) + stop(1, -4.6)
-        + `</linearGradient></defs><path fill="url(#${id})" d="${GEM_PATH}"/></svg></div></div>`;
+        + `</linearGradient><radialGradient id="${id}m"><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
+        + `<mask id="${id}k"><circle cx="12" cy="12" r="6.5" fill="url(#${id}m)"/></mask></defs>`
+        // smaller, with soft edges: solid in the middle, fading out over the outer half
+        + `<circle cx="12" cy="12" r="6.5" fill="url(#${id})" mask="url(#${id}k)"/></svg></div></div>`;
       return w;
     }
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -884,6 +906,7 @@
           // Gemini's running commentary ("Topic: … / summary") reads like text, so it sits between the steps
           if (isTopicPart(p)) {
             if (!node) { node = topicNote(p); this.insert(node); this.nodes.set(p, node); }
+            else fillTopicNote(node, p);
             prev = p; return;
           }
           if (p.kind === 'tool' || p.kind === 'thought') {
@@ -953,6 +976,7 @@
         });
         this.foldToolGroups();
         this.renderThinking();
+        this.groupTopics();
         this.placeWalker();
         if (!m.pending && !this.planEl) {
           const ref = planRef(m);
@@ -972,7 +996,7 @@
         // Only the currently active step shows its description text (.more); as soon as the next step starts
         // (or the reply text begins), earlier steps hide their description and collapse to one line.
         const lastPart = m.pending ? [...m.parts].reverse().find(p => !(p.kind === 'tool' && p.name === 'exit_plan_mode')) : null;
-        const curStepNode = lastPart && (lastPart.kind === 'tool' || lastPart.kind === 'thought') ? this.nodes.get(lastPart) : null;
+        const curStepNode = lastPart && (lastPart.kind === 'tool' || lastPart.kind === 'thought') && !isTopicPart(lastPart) ? this.nodes.get(lastPart) : null;
         this.body.querySelectorAll('.step.cur-step').forEach(el => { if (el !== curStepNode) el.classList.remove('cur-step'); });
         if (curStepNode) curStepNode.classList.add('cur-step');
         this.body.querySelectorAll('.tools').forEach(group => {
@@ -996,7 +1020,8 @@
           // and fold everything older into one clickable "N earlier steps" row.
           const rows = [...group.children].filter(el => el.classList.contains('step') && !el.classList.contains('earlier'));
           const KEEP = 3;
-          const overflow = !fold && rows.length > KEEP ? rows.length - KEEP : 0;
+          // inside a topic section the section does the trimming (see groupTopics)
+          const overflow = !fold && rows.length > KEEP && !group.closest('.tsec') ? rows.length - KEEP : 0;
           const expanded = !!group.dataset.showAll;
           const hideCount = expanded ? 0 : overflow;
           rows.forEach((el, i) => el.classList.toggle('early', i < hideCount));
@@ -1049,7 +1074,115 @@
           }
         });
       }
-      insert(node) {this.thinkEl && this.thinkEl.parentElement ? this.body.insertBefore(node, this.thinkEl) : this.body.appendChild(node);}
+      // Topic sections (see topicNote): the steps, edits and in-between notes that follow a topic move into its
+      // section, in order. What comes after Gemini's last step (the answer, the changes card) stays below the sections.
+      groupTopics() {
+        const m = this.m, secs = [];
+        const lastWork = m.parts.reduce((n, p, i) => ((p.kind === 'tool' || p.kind === 'thought') && !isTopicPart(p) && p.name !== 'exit_plan_mode') ? i : n, -1);
+        // Work Gemini did before its first topic (or in a reply without topics) gets a section of its own, so every
+        // reply looks the same: titled with what it is thinking about while it works, "Worked for 30s" when done.
+        const work = (p) => (p.kind === 'tool' || p.kind === 'thought') && !isTopicPart(p) && p.name !== 'exit_plan_mode';
+        const firstTopic = m.parts.findIndex(p => isTopicPart(p) && this.nodes.get(p) && !this.nodes.get(p).hidden);
+        const preParts = m.parts.filter((p, i) => (firstTopic < 0 || i < firstTopic) && i <= lastWork && work(p) && this.nodes.get(p));
+        let sec = null;
+        if (preParts.length) {
+          if (!this.preSec) { this.preSec = topicNote({params: {title: 'Working'}}); this.preSec.classList.add('pre'); }
+          if (!this.preSec.isConnected) {
+            let top = this.nodes.get(preParts[0]);
+            while (top.parentElement && top.parentElement !== this.body) top = top.parentElement;
+            this.body.insertBefore(this.preSec, top.parentElement === this.body ? top : this.body.firstChild);
+          }
+          if (!this.preT && m.pending) this.preT = this.start;
+          const thought = [...preParts].reverse().find(p => p.kind === 'thought' && p.subject);
+          const title = m.pending ? (thought?.subject || 'Working') : (m.secs >= 1 ? `Worked for ${fmtDuration(m.secs)}` : 'Worked');
+          const tEl = this.preSec.querySelector('.tsec-title');
+          if (tEl.textContent !== title) tEl.textContent = title;
+          sec = {el: this.preSec, body: this.preSec.querySelector('.tsec-body'), parts: [], t: this.preT, pre: true};
+          secs.push(sec);
+        } else this.preSec?.remove();
+        m.parts.forEach((p, i) => {
+          if (p.kind === 'tool' && p.name === 'exit_plan_mode') return;
+          const node = this.nodes.get(p);
+          if (!node) return;
+          if (isTopicPart(p)) {
+            if (node.hidden) return;
+            if (!p._t && m.pending) p._t = Date.now();          // times are known only for a reply seen live
+            sec = {el: node, body: node.querySelector('.tsec-body'), parts: [], t: p._t};
+            secs.push(sec);
+            return;
+          }
+          if (!sec || i > lastWork) return;
+          let top = node;
+          while (top.parentElement && top.parentElement !== this.body && top.parentElement !== sec.body) top = top.parentElement;
+          if (top.parentElement !== sec.body && top !== sec.el) sec.body.appendChild(top);
+          const edit = this.edits.get(p);
+          if (edit && edit.parentElement !== sec.body) sec.body.appendChild(edit);
+          sec.parts.push(p);
+        });
+        if (!m.pending && !this.doneAt) this.doneAt = Date.now();
+        secs.forEach((s, k) => {
+          const tools = s.parts.filter(p => p.kind === 'tool');
+          const failed = tools.filter(p => p.status && p.status !== 'success').length;
+          const active = !!m.pending && k === secs.length - 1;   // a boolean: classList.toggle(x, undefined) would flip it
+          const end = secs[k + 1]?.t || (m.pending ? Date.now() : this.doneAt);
+          const time = s.t && end && !(s.pre && !m.pending) ? fmtDuration(Math.max(1, (end - s.t) / 1000)) : '';   // a finished pre-topic section says the time in its title
+          const meta = [tools.length ? `${tools.length} step${tools.length > 1 ? 's' : ''}` : '', time].filter(Boolean).join(' · ')
+            + (failed ? ` · ${failed} failed` : '');
+          const el = s.el, metaEl = el.querySelector('.tsec-meta');
+          if (metaEl.textContent !== meta) metaEl.textContent = meta;
+          el.classList.toggle('active', active);
+          el.classList.toggle('empty', !s.parts.length && !el.querySelector('.tsec-sum'));
+          if (active) el.classList.add('open');
+          else if (!el.dataset.touched) el.classList.remove('open');
+          // a tick once done, even when a step failed on the way (the count says so); a cross only if every step failed
+          const ic = el.querySelector('.tsec-ic'), want = active ? 'dot' : tools.length && failed === tools.length ? 'fail' : 'done';
+          if (ic.dataset.k !== want) {
+            ic.dataset.k = want;
+            ic.innerHTML = want === 'dot' ? '<i class="tsec-dot"></i>' : lineIcon(want === 'fail' ? 'xMark' : 'check', 2);
+          }
+          // inside a section its steps are always listed (the section itself folds)
+          s.body.querySelectorAll(':scope > .tools').forEach(g => g.classList.add('open'));
+          this.trimSection(s.el, active ? 3 : 5);
+        });
+        // The working circle and the "Thinking…" line live on the active section's header: the line moves in just
+        // under the title (it says what is running), and goes back to the end of the reply once no topic is active.
+        const activeSec = m.pending && secs.length ? secs[secs.length - 1].el : null;
+        if (this.thinkEl) {
+          const head = activeSec?.querySelector('.tsec-head');
+          if (head) { if (head.nextElementSibling !== this.thinkEl) head.after(this.thinkEl); }
+          else if (this.thinkEl.parentElement !== this.body) this.body.appendChild(this.thinkEl);
+          this.thinkEl.classList.toggle('in-tsec', !!head);
+        }
+        this.activeSec = activeSec;
+      }
+      // Keep a section short: only its last `keep` steps (and edit cards) are listed, the older ones behind one
+      // "N earlier steps" row that shows and hides them.
+      trimSection(sec, keep) {
+        const body = sec.querySelector('.tsec-body');
+        const items = [];
+        [...body.children].forEach(c => {
+          if (c.classList.contains('tsec-sum') || c.classList.contains('tsec-more')) return;
+          if (c.classList.contains('tools')) c.querySelectorAll(':scope > .step:not(.earlier), :scope > .tool:not(.step)').forEach(st => items.push(st));
+          else items.push(c);
+        });
+        const all = !!sec.dataset.all, extra = Math.max(0, items.length - keep), hide = all ? 0 : extra;
+        items.forEach((it, i) => it.classList.toggle('tsec-hide', i < hide));
+        body.querySelectorAll(':scope > .tools').forEach(g => {
+          const rows = [...g.querySelectorAll(':scope > .step:not(.earlier), :scope > .tool:not(.step)')];
+          g.classList.toggle('tsec-hide', rows.length > 0 && rows.every(r => r.classList.contains('tsec-hide')));
+        });
+        let more = body.querySelector(':scope > .tsec-more');
+        if (!extra) { more?.remove(); return; }
+        if (!more) {
+          more = document.createElement('button'); more.type = 'button'; more.className = 'tsec-more';
+          more.onclick = () => { if (sec.dataset.all) delete sec.dataset.all; else sec.dataset.all = '1'; this.trimSection(sec, keep); };
+        }
+        const sum = body.querySelector(':scope > .tsec-sum');
+        if ((sum ? sum.nextElementSibling : body.firstElementChild) !== more) sum ? sum.after(more) : body.prepend(more);
+        const label = all ? `Hide ${extra} earlier step${extra > 1 ? 's' : ''}` : `${extra} earlier step${extra > 1 ? 's' : ''}`;
+        if (more.textContent !== label) more.textContent = label;
+      }
+      insert(node) {this.thinkEl?.parentElement === this.body ? this.body.insertBefore(node, this.thinkEl) : this.body.appendChild(node);}   // the line may sit in a topic header (groupTopics)
       // While Gemini works, its logo stands on the newest step (or at the "Thinking" line when there is no step
       // yet) and hops down to each new step, like going down stairs. While it writes the answer, the logo stays put
       // on the last step (or beside the start of the answer when there were no steps). Gone when the reply is done.
@@ -1068,7 +1201,11 @@
         }
         let owner = null, pt = null;
         const centre = (el) => { const r = el.getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; };
-        if (m.pending && last && (last.kind === 'tool' || last.kind === 'thought')) {
+        const secHead = m.pending && this.activeSec?.querySelector('.tsec-head');
+        if (secHead && secHead.getClientRects().length) {
+          // a topic is active: the circle stays on its header (the line under the title says what is running)
+          owner = secHead; pt = centre(secHead.querySelector('.tsec-ic'));
+        } else if (m.pending && last && (last.kind === 'tool' || last.kind === 'thought')) {
           const ico = this.nodes.get(last)?.querySelector('.ico');
           if (ico && ico.getClientRects().length) { owner = ico.closest('.step'); pt = centre(ico); }
         } else if (m.pending && last && last.kind === 'text') {
@@ -1094,7 +1231,7 @@
           this.walker = null; this.walkerAt = null; this.walkerPos = null;
           return;
         }
-        if (owner.classList.contains('step') || owner.classList.contains('tools-head')) owner.classList.add('gw-here');
+        if (owner.classList.contains('step') || owner.classList.contains('tools-head') || owner.classList.contains('tsec-head')) owner.classList.add('gw-here');
         if (!this.walker) {
           this.walker = gemWalker(); this.el.appendChild(this.walker);
           if (!reduceMotion.matches) {
@@ -1182,7 +1319,7 @@
           this.thinkEl.innerHTML = `<span class="gw-slot"></span><span class="shimmer"></span><span class="sub"></span><span class="timer"></span>`;
           this.body.appendChild(this.thinkEl);
           const timer = this.thinkEl.querySelector('.timer');
-          this.tick = setInterval(() => {timer.textContent = fmtDuration((Date.now() - this.start) / 1000); this.renderThinking(); this.placeWalker();}, 250);
+          this.tick = setInterval(() => {timer.textContent = fmtDuration((Date.now() - this.start) / 1000); this.renderThinking(); this.groupTopics(); this.placeWalker();}, 250);
         }
         this.thinkEl.classList.toggle('waiting', waiting);
         // Only real thinking makes the logo flip now and then: before the first step, or on a thought step.

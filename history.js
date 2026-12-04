@@ -435,4 +435,42 @@ function liveThoughts(id) {
   return out;
 }
 
-module.exports = { list, load, rewindLast, useVersion, remove, quarantineStubs, markUiSession, contextSize, search, liveThoughts, setTitle };
+// The session file of a chat ('' when it is not found). Used to notice a chat changed outside a running Gemini.
+function sessionFile(id) {
+  const known = liveFile.get(id);
+  if (known && fs.existsSync(known)) return known;
+  const found = findFile(id);
+  if (found) liveFile.set(id, found.file);
+  return found ? found.file : '';
+}
+
+// One tool call of a running chat, as the session file records it once the tool has finished:
+// {name, params, status, output, error}, or null. Reads only the end of the file, newest record first.
+function liveToolCall(id, toolId) {
+  const file = sessionFile(id);
+  if (!file || !toolId) return null;
+  let text;
+  try {
+    const size = fs.statSync(file).size, len = Math.min(size, 4 * 1024 * 1024);
+    const fd = fs.openSync(file, 'r');
+    try { const b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, size - len); text = b.toString('utf8'); } finally { fs.closeSync(fd); }
+  } catch { return null; }
+  const needle = JSON.stringify(toolId);
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes(needle)) continue;
+    let r; try { r = JSON.parse(lines[i]); } catch { continue; }
+    const tc = (r.type === 'gemini' && r.toolCalls || []).find((t) => t.id === toolId);
+    if (!tc || !['success', 'error', 'cancelled'].includes(tc.status)) continue;   // earlier records say "scheduled"
+    const resp = tc.result?.[0]?.functionResponse?.response || {};
+    return {
+      name: tc.name, params: tc.args || {},
+      status: tc.status === 'success' ? 'success' : (tc.status || 'error'),
+      output: typeof resp.output === 'string' ? resp.output : (resp.error ? '' : JSON.stringify(resp)),
+      error: resp.error ? { message: String(resp.error) } : undefined,
+    };
+  }
+  return null;
+}
+
+module.exports = { list, load, rewindLast, useVersion, remove, quarantineStubs, markUiSession, contextSize, search, liveThoughts, setTitle, sessionFile, liveToolCall };

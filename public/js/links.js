@@ -108,7 +108,10 @@
         const dlg = el('div', 'dialog lk-dialog'); dlg.setAttribute('role', 'dialog');
         const body = el('div', 'acc-body');
         const h = el('h3', 'lk-title');
-        const sign = el('span', 'lk-sign'); sign.innerHTML = ICON_WARN(WARN_COLOR[lv === 'bad' ? 'bad' : 'warn']);
+        // a solid warning triangle in the level's colour, beside the title (like a system dialog's sign)
+        const sign = el('span', 'lk-sign');
+        sign.innerHTML = `<svg viewBox="0 0 24 24"><path fill="${WARN_COLOR[lv === 'bad' ? 'bad' : 'warn']}" d="M10.27 3.5a2 2 0 0 1 3.46 0l8.66 15A2 2 0 0 1 20.66 21.5H3.34a2 2 0 0 1-1.73-3z"/>`
+          + '<path d="M12 9v5.2" stroke="#1a1a1a" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.3" fill="#1a1a1a"/></svg>';
         h.append(sign, lv === 'bad' ? 'This link looks suspicious' : 'Open this link?');
         const sub = el('p', 'acc-sub', `${u.hostname} is not a trusted domain. Make sure you know where this link goes before opening it.`);
         const box = el('div', 'lk-url' + (lv === 'bad' ? ' bad' : ''));
@@ -124,7 +127,8 @@
         const mk = (label, cls, val, title) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); if (title) b.title = title; b.onclick = () => done(val); return b; };
         // the safe choice sits on the right and is the highlighted one
         const cancel = mk('Cancel', 'primary', 'cancel');
-        bot.append(mk('Trust ' + u.hostname, '', 'trust', 'Stop warning about links on ' + u.hostname + ' (you can remove it in Settings)'), mk('Open once', '', 'once'), cancel);
+        // the domain is named in the text above, so the button stays short however long the domain is
+        bot.append(mk('Trust domain', '', 'trust', 'Trust ' + u.hostname + ': stop warning about its links (you can remove it in Settings)'), mk('Open once', '', 'once'), cancel);
         dlg.append(body, bot); modal.append(dlg); document.body.append(modal);
         const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done('cancel'); } };
         const done = (v) => { document.removeEventListener('keydown', key, true); modal.remove(); linkAsk = null; resolve(v); };

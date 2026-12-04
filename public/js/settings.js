@@ -10,7 +10,15 @@
     // wait for every script: saveSettings() calls functions defined in the files loaded after this one
     if (!$('cwd').value) document.addEventListener('DOMContentLoaded', () =>
       fetch('/api/info').then(r => r.json()).then(i => {$('cwd').value = i.cwd; saveSettings();}));
+    // thinking level: only for a chosen Gemini 3 model (Auto routing picks its own model; see server.js)
+    $('thinking').value = store.get('gui.thinking', '');
+    if ($('thinking').selectedIndex < 0) $('thinking').value = '';
+    $('thinking').addEventListener('change', () => { store.set('gui.thinking', $('thinking').value); syncPills(); });
+    const thinkingApplies = () => /^gemini-3[\w.-]*$/.test($('model').value);
     ['cwd', 'approval', 'model'].forEach(id => $(id).addEventListener('change', () => { saveSettings(); if (id === 'cwd') fetchAppInfo(); }));
+    // a new chat's folder at start (an opened chat is warmed by openSession)
+    document.addEventListener('DOMContentLoaded', () => setTimeout(() => { if (!current?.id) warmGemini($('cwd').value.trim()); }, 1500));
+    var warmedFolder = null;          // var: saveSettings can run before this line is reached
     // mode pill icons: Auto-approve = check circle, Auto-edit = pencil, Plan = clipboard list
     const MODE_ICONS = {
       yolo: '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8.5 12.3l2.5 2.5 4.5-5"/>',
@@ -58,6 +66,9 @@
       // A saved model that is no longer in the list (e.g. the old invalid "gemini-3.5-pro") falls back to Auto.
       if ($('model').selectedIndex < 0) {$('model').value = ''; store.set('gui.model', '');}
       $('modelLabel').textContent = ($('model').selectedOptions[0]?.text || 'Auto').replace(' (CLI default)', '');
+      $('thinkPill').hidden = !thinkingApplies();
+      $('thinkLabel').textContent = $('thinking').value ? $('thinking').selectedOptions[0].text : 'Thinking';
+      $('thinkPill').classList.toggle('set', !!$('thinking').value);
       $('browse').classList.toggle('need', !$('cwd').value.trim());   // no folder yet: the pill asks for one
     }
     function updateHeader() {
@@ -74,6 +85,9 @@
     
     function saveSettings() {
       syncPills();
+      // a new chat whose folder was just picked: get Gemini ready for that folder (see warmGemini)
+      const folder = $('cwd').value.trim();
+      if (!current?.id && folder && folder !== warmedFolder) { warmedFolder = folder; warmGemini(folder); }
       loadChanges();
       store.set('gui.cwd', $('cwd').value.trim());
       store.set('gui.approval', $('approval').value);
@@ -162,6 +176,7 @@
     function openPalette() { pal.hidden = false; palInput.value = ''; palIdx = 0; palRender(); palInput.focus(); }
     function closePalette() { pal.hidden = true; }
     $('searchBtn').onclick = openPalette;
+    $('sideSearch').onclick = openPalette;           // the Search row under New Conversation
     pal.addEventListener('mousedown', (e) => { if (!e.target.closest('.pal-box')) closePalette(); });
     palInput.addEventListener('input', () => { palIdx = 0; palRender(); });
     palInput.addEventListener('keydown', (e) => {
