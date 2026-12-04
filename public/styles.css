@@ -10485,3 +10485,52 @@
         border-color: var(--line)
       }
     }
+
+    /* New Conversation and Search: a little smaller */
+    #newChat,
+    #sideSearch {
+      height: 34px;
+      padding: 0 11px;
+      gap: 10px;
+      border-radius: 9px
+    }
+
+    #newChat svg,
+    #sideSearch svg {
+      width: 15px;
+      height: 15px
+    }
+
+    #newChat span,
+    #sideSearch span {
+      font-size: 14px
+    }
+
+    #sideSearch kbd {
+      font-size: 11px
+    }
+
+    .new-row {
+      gap: 5px
+    }
+
+    /* sidebar rows: less padding inside, a small gap between rows (so each row's highlight stands on its own) */
+    .sess {
+      min-height: 32px;
+      padding: 6px 8px 6px 32px;
+      margin-bottom: 3px
+    }
+
+    .g-items.flat .sess {
+      padding-left: 12px
+    }
+
+    .sess .when,
+    .sess .more {
+      top: 16px
+    }
+
+    .g-head {
+      height: 32px;
+      margin-bottom: 3px
+    }
