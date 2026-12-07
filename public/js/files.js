@@ -213,8 +213,12 @@
     const overviewMenu = document.createElement('div');
     overviewMenu.className = 'ov-menu ov-panel';        // docked beside the chat (it takes room, nothing floats over the chat)
     $('diffPanel').after(overviewMenu);
-    function closeOverviewMenu() {
+    // The Overview stays open across reloads (gui.ovOpen). The Review/Files panel takes the same right-hand
+    // place: while it is open the Overview steps aside, and it comes back when that panel closes.
+    let ovHiddenByPanel = false;
+    function closeOverviewMenu(keepPref) {
       overviewMenu.classList.remove('open');
+      if (!keepPref) { store.set('gui.ovOpen', false); ovHiddenByPanel = false; }
       syncDiffButton();
     }
     // Artifacts: the files Gemini wrote or edited in this chat's replies (the ones built so far), newest first.
@@ -243,14 +247,13 @@
         + `<button data-tab="files" class="${open && panelTab === 'files' ? 'on' : ''}">${ICON_OV_FILES}<span>Files</span></button>`
         + artifactsSection() + '</div>';
       overviewMenu.querySelectorAll('button[data-art]').forEach(b => b.onclick = (e) => {
-        e.stopPropagation(); closeOverviewMenu(); viewFile(b.dataset.art, $('cwd').value.trim());
+        e.stopPropagation(); viewFile(b.dataset.art, $('cwd').value.trim());
       });
       overviewMenu.querySelector('.ov-more')?.addEventListener('click', (e) => { e.stopPropagation(); artifactsAll = !artifactsAll; renderOverviewMenu(); });
       overviewMenu.querySelectorAll('button[data-tab]').forEach(b => b.onclick = (e) => {
         e.stopPropagation();
         const tab = b.dataset.tab;
         const isOpen = $('diffPanel').classList.contains('open');
-        closeOverviewMenu();
         // If the other view is open, take its place; if this view is already open, close it.
         if (tab === 'files') {
           if (isOpen && panelTab === 'files') closeDiffPanel();
@@ -262,11 +265,18 @@
       });
     }
     function openOverviewMenu() {
+      ovHiddenByPanel = false; store.set('gui.ovOpen', true);
       if ($('diffPanel').classList.contains('open')) closeDiffPanel();   // one right-hand column at a time
       renderOverviewMenu();
       overviewMenu.classList.add('open');
       syncDiffButton();
     }
+    new MutationObserver(() => {
+      const panelOpen = $('diffPanel').classList.contains('open');
+      if (panelOpen && overviewMenu.classList.contains('open')) { ovHiddenByPanel = true; closeOverviewMenu(true); }
+      else if (!panelOpen && ovHiddenByPanel) openOverviewMenu();
+    }).observe($('diffPanel'), {attributes: true, attributeFilter: ['class']});
+    if (store.get('gui.ovOpen', false)) openOverviewMenu();
     if ($('overviewBtn')) {
       $('overviewBtn').onclick = (e) => {
         e.stopPropagation();
