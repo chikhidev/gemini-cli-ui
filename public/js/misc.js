@@ -455,6 +455,15 @@
     let selTarget = null, selItems = [], selHi = -1;
     const CHECK = '<svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
+    // A model row: the name, then a quiet detail, then a small badge, as in the reference.
+    // "Auto (CLI default)" -> Auto · CLI default; "Auto · Gemini 3" -> Auto · Gemini 3; "Gemini 3.1 Pro (preview)" -> Gemini 3.1 Pro [Preview]
+    function modelRow(text) {
+      let name = String(text).trim(), detail = '', badge = '';
+      let m = name.match(/^(.*?)\s*\(preview\)$/i); if (m) { name = m[1]; badge = 'Preview'; }
+      m = name.match(/^Auto\s*(?:·\s*(.+)|\((.+)\))$/); if (m) { name = 'Auto'; detail = m[1] || m[2]; }
+      return `<span class="mm-name">${esc(name)}</span>` + (detail ? `<span class="mm-detail">${esc(detail)}</span>` : '')
+        + (badge ? `<span class="mm-badge">${esc(badge)}</span>` : '');
+    }
     function closeSelMenu() {
       selMenu.classList.remove('open');
       selTarget = null; selItems = []; selHi = -1;
@@ -484,7 +493,7 @@
       const addOpt = (o) => {
         const el = document.createElement('div');
         el.className = 'opt' + (o.value === sel.value ? ' sel' : '');
-        el.innerHTML = `<span>${esc(o.textContent)}</span>` + (o.value === sel.value ? CHECK : '');
+        el.innerHTML = (sel.id === 'model' ? modelRow(o.textContent) : `<span>${esc(o.textContent)}</span>`) + (o.value === sel.value ? CHECK : '');
         if (o.style.fontFamily) el.style.fontFamily = o.style.fontFamily; // font pickers preview each font
         const idx = selItems.length;
         el.onmouseenter = () => highlightSel(idx);
@@ -494,15 +503,17 @@
       };
       [...sel.children].forEach(ch => {
         if (ch.tagName === 'OPTGROUP') {
-          const g = document.createElement('div'); g.className = 'grp'; g.textContent = ch.label;
-          selMenu.appendChild(g);
+          // the model list is one flat list, like the reference (the name already says Auto or not)
+          if (sel.id !== 'model') { const g = document.createElement('div'); g.className = 'grp'; g.textContent = ch.label; selMenu.appendChild(g); }
           [...ch.children].forEach(addOpt);
         } else addOpt(ch);
       });
 
       selMenu.classList.add('open');
       placeSelMenu(true);
-      highlightSel(Math.max(0, selItems.findIndex(it => it.value === sel.value)));
+      // the arrow keys start from the current choice, but nothing is filled until you move (as in the reference)
+      selHi = Math.max(0, selItems.findIndex(it => it.value === sel.value));
+      selItems[selHi]?.el.scrollIntoView({block: 'nearest'});
     }
     // Position next to the pill/field, flipping upward near the bottom and right-aligning near the edge.
     // Runs again on page scroll/resize so the menu follows its button instead of vanishing.
@@ -511,7 +522,7 @@
       const anchorEl = selTarget.closest('.pill') || selTarget;
       const anchor = anchorEl.getBoundingClientRect();
       if (!first && (anchor.bottom < 0 || anchor.top > innerHeight)) return closeSelMenu(); // button scrolled away
-      if (first) selMenu.style.minWidth = Math.max(170, Math.round(anchor.width)) + 'px';
+      if (first) selMenu.style.minWidth = Math.max(selTarget.id === 'model' ? 280 : 170, Math.round(anchor.width)) + 'px';
       const w = selMenu.offsetWidth, h = selMenu.offsetHeight;
       const below = innerHeight - anchor.bottom, above = anchor.top;
       const top = below >= h + 8 || below >= above ? Math.min(anchor.bottom + 6, innerHeight - h - 8) : Math.max(8, anchor.top - h - 6);
