@@ -10861,3 +10861,41 @@ body:has(.ov-panel.open) main {
 :root:not([data-theme="light"]) .composer:focus-within {
   border-color: color-mix(in srgb, var(--text) 7%, var(--composer-bg))
 }
+
+/* Overview panel layout, as in the reference: no outer padding so the dividers run edge to edge, a 36px row
+   per entry with a 16px icon, section headings (with a count badge) sitting between the lines */
+.ov-panel {
+  width: 300px;
+  padding: 0 0 8px
+}
+
+.ov-panel .ov-head {
+  padding: 14px 16px 8px;
+  font-size: 13px
+}
+
+.ov-panel button {
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  min-height: 36px;
+  gap: 12px;
+  font-size: 14.5px
+}
+
+.ov-panel button svg {
+  width: 17px;
+  height: 17px
+}
+
+.ov-panel .ov-sec {
+  margin: 8px 0 4px;
+  padding: 12px 16px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px
+}
+
+.ov-panel .ov-more {
+  min-height: 32px;
+  padding-left: 10px;
+  font-size: 13px
+}
