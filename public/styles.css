@@ -10744,3 +10744,120 @@ body:has(.ov-panel.open) main {
     scrollbar-color: var(--faint) transparent
   }
 }
+
+
+/* Overview panel, as in the reference: a compact card at the top right (as tall as its content, not the whole
+   column), a small muted heading, 36px rows, sections split by a thin line, "See all" as a quiet link */
+.ov-panel {
+  align-self: flex-start;
+  max-height: calc(100vh - 46px);
+  padding: 10px 8px 8px;
+  border-radius: 14px
+}
+
+.ov-panel .ov-head {
+  padding: 4px 10px 8px;
+  font-size: 12.5px;
+  color: var(--muted)
+}
+
+.ov-panel button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13.5px
+}
+
+.ov-panel .ov-sec {
+  margin-top: 6px;
+  padding: 12px 10px 8px;
+  border-top: 1px solid var(--line)
+}
+
+.ov-panel .ov-count {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted)
+}
+
+.ov-panel .ov-more {
+  min-height: 30px;
+  color: var(--muted);
+  font-size: 13px
+}
+
+/* a new chat's "Choose folder": plain text above the message box, no pill (no background, no border) */
+#browse.shell-folder,
+#browse.shell-folder.need,
+#browse.shell-folder:hover,
+:root[data-theme="light"] #browse.shell-folder,
+:root[data-theme="light"] #browse.shell-folder.need,
+:root[data-theme="light"] #browse.shell-folder:hover {
+  background: transparent;
+  box-shadow: none;
+  border: 0
+}
+
+
+
+/* the model menu: compact, a "Model" title, sentence-case group labels, a plain tick on the current one */
+.selmenu.model {
+  min-width: 250px;
+  padding: 6px;
+  border-radius: 12px
+}
+
+.selmenu.model .ttl {
+  padding: 6px 10px 4px;
+  font-size: 12px;
+  color: var(--muted)
+}
+
+.selmenu.model .grp {
+  padding: 8px 10px 2px;
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted)
+}
+
+.selmenu.model .opt {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 13px
+}
+
+.selmenu.model .opt svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text)
+}
+
+/* the message box frame (dark), measured on the reference screenshot (page #101010):
+   - the outer shell: fill ~6 levels lighter than the page, a bright 1.5px hairline (~+15), a soft shadow only
+     BELOW it (the page under it is darker than above)
+   - the inner box: sides ~+5 over its fill, a brighter top highlight (~+18)
+   - the inner box casts a soft dark shadow onto the shell's fill around it (the "depth" between the two) */
+:root:not([data-theme="light"]) .composer-shell {
+  border: 1px solid color-mix(in srgb, var(--text) 7%, var(--bg));
+  background: color-mix(in srgb, var(--text) 3%, var(--bg));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .06),
+    inset 0 0 0 1px rgba(255, 255, 255, .02),
+    0 10px 18px -6px rgba(0, 0, 0, .4)
+}
+
+:root:not([data-theme="light"]) .composer,
+:root:not([data-theme="light"]) .composer:focus-within {
+  border-color: color-mix(in srgb, var(--text) 2.5%, var(--composer-bg));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .08),
+    0 1px 6px rgba(0, 0, 0, .45)
+}
+
+:root:not([data-theme="light"]) .composer:focus-within {
+  border-color: color-mix(in srgb, var(--text) 7%, var(--composer-bg))
+}

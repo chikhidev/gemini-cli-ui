@@ -299,8 +299,7 @@
         sortChats(items);
         const folder = folderOf(cwd);
         const pinned = pinnedDirs.includes(cwd);
-        const hasActive = items.some(s => current && (s.draft || s.id === current.id));
-        const isOpen = hasActive || !!q || !collapsed.includes(cwd);
+        const isOpen = !!q || !collapsed.includes(cwd);   // collapsing wins, even for the folder you are working in
 
         const g = document.createElement('div'); g.className = 'group' + (isOpen ? ' open' : '') + (pinned ? ' pinned' : '');
         g.innerHTML = `<div class="g-head" title="${esc(cwd)}">
@@ -323,6 +322,7 @@
         });
         g.querySelector('.g-add').onclick = (e) => {
           e.stopPropagation();
+          if (collapsed.includes(cwd)) store.set('gui.collapsedGroups', collapsed.filter(c => c !== cwd));   // show the new chat
           newChat();
           $('cwd').value = cwd; saveSettings();
         };

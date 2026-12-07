@@ -479,6 +479,8 @@
       closeSelMenu();
       selTarget = sel;
       selMenu.innerHTML = '';
+      selMenu.classList.toggle('model', sel.id === 'model');          // the model list is a compact menu with a title
+      if (sel.id === 'model') { const t = document.createElement('div'); t.className = 'ttl'; t.textContent = 'Model'; selMenu.appendChild(t); }
       const addOpt = (o) => {
         const el = document.createElement('div');
         el.className = 'opt' + (o.value === sel.value ? ' sel' : '');

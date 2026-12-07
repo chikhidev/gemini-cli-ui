@@ -238,11 +238,10 @@
       const nums = (added || removed)
         ? `<span class="ov-nums"><span class="plus">+${added}</span><span class="minus">-${removed}</span></span>`
         : (changedFiles.length ? `<span class="ov-nums"><span class="plus">${changedFiles.length}</span></span>` : '');
-      overviewMenu.innerHTML = `<div class="ov-top"><span>Overview</span><button class="ov-x" title="Close (Esc)">✕</button></div>`
+      overviewMenu.innerHTML = `<div class="ov-head">Overview</div>`
         + `<button data-tab="changes" class="${open && panelTab === 'changes' ? 'on' : ''}">${ICON_OV_REVIEW}<span>Review</span>${nums}</button>`
         + `<button data-tab="files" class="${open && panelTab === 'files' ? 'on' : ''}">${ICON_OV_FILES}<span>Files</span></button>`
         + artifactsSection();
-      overviewMenu.querySelector('.ov-x').onclick = (e) => { e.stopPropagation(); closeOverviewMenu(); };
       overviewMenu.querySelectorAll('button[data-art]').forEach(b => b.onclick = (e) => {
         e.stopPropagation(); closeOverviewMenu(); viewFile(b.dataset.art, $('cwd').value.trim());
       });
