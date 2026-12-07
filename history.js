@@ -181,7 +181,7 @@ function buildMessages(records) {
       if (!t || isContext(t)) continue; // tool responses / injected context aren't user turns
       ai = null;
       turnStart = Date.parse(m.timestamp) || null;
-      messages.push({ role: 'user', text: t, id: m.id });
+      messages.push({ role: 'user', text: t, id: m.id, at: turnStart });
     } else if (m.type === 'gemini') {
       const a = assistant();
       // what the live view shows under a reply: time, tokens, tool calls, models (rebuilt from the saved records)
@@ -216,6 +216,7 @@ function buildMessages(records) {
     if (!msg._meta) continue;
     const t = msg._meta;
     delete msg._meta;
+    msg.at = t.end || t.start || null;   // when the reply finished, for the "9m ago" under it
     if (!t.tokens && !t.tools) continue;
     msg.stats = {
       secs: t.start && t.end && t.end >= t.start ? (t.end - t.start) / 1000 : null,

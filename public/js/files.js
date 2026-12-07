@@ -211,11 +211,25 @@
     const ICON_OV_REVIEW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8.5L20 7v11a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 18V5A1.5 1.5 0 0 1 8 3.5z"/><path d="M16 3.5V7h3.5M13.2 10.5v4.4M11 12.7h4.4"/><path d="M4 7.5v12A1.5 1.5 0 0 0 5.5 21H16"/></svg>';
     const ICON_OV_FILES = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5a1 1 0 0 1 1-1H14l4.5 4.5v11.5a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1z"/><path d="M14 3.5V8h4.5"/></svg>';
     const overviewMenu = document.createElement('div');
-    overviewMenu.className = 'chatmenu ov-menu';
-    document.body.appendChild(overviewMenu);
+    overviewMenu.className = 'ov-menu ov-panel';        // docked beside the chat (it takes room, nothing floats over the chat)
+    $('diffPanel').after(overviewMenu);
     function closeOverviewMenu() {
       overviewMenu.classList.remove('open');
       syncDiffButton();
+    }
+    // Artifacts: the files Gemini wrote or edited in this chat's replies (the ones built so far), newest first.
+    let artifactsAll = false;
+    function chatArtifacts() {
+      const seen = new Map();
+      [...$('log').querySelectorAll('.msg.ai')].forEach(el => (el._view?.artifacts() || []).forEach(f => seen.set(f.path, f)));
+      return [...seen.values()].reverse();
+    }
+    function artifactsSection() {
+      const list = chatArtifacts(); if (!list.length) return '';
+      const shown = artifactsAll ? list : list.slice(0, 4);
+      return `<div class="ov-head ov-sec">Artifacts <span class="ov-count">${list.length}</span></div>`
+        + shown.map(f => `<button data-art="${esc(f.path)}" title="${esc(f.verb + ' ' + f.path)}">${ICON_OV_FILES}<span>${esc(baseName(f.path))}</span></button>`).join('')
+        + (list.length > 4 ? `<button class="ov-more"><span>${artifactsAll ? 'Show less' : 'See all'}</span></button>` : '');
     }
     function renderOverviewMenu() {
       const open = $('diffPanel').classList.contains('open');
@@ -224,9 +238,15 @@
       const nums = (added || removed)
         ? `<span class="ov-nums"><span class="plus">+${added}</span><span class="minus">-${removed}</span></span>`
         : (changedFiles.length ? `<span class="ov-nums"><span class="plus">${changedFiles.length}</span></span>` : '');
-      overviewMenu.innerHTML = `<div class="ov-head">Overview</div>`
+      overviewMenu.innerHTML = `<div class="ov-top"><span>Overview</span><button class="ov-x" title="Close (Esc)">✕</button></div>`
         + `<button data-tab="changes" class="${open && panelTab === 'changes' ? 'on' : ''}">${ICON_OV_REVIEW}<span>Review</span>${nums}</button>`
-        + `<button data-tab="files" class="${open && panelTab === 'files' ? 'on' : ''}">${ICON_OV_FILES}<span>Files</span></button>`;
+        + `<button data-tab="files" class="${open && panelTab === 'files' ? 'on' : ''}">${ICON_OV_FILES}<span>Files</span></button>`
+        + artifactsSection();
+      overviewMenu.querySelector('.ov-x').onclick = (e) => { e.stopPropagation(); closeOverviewMenu(); };
+      overviewMenu.querySelectorAll('button[data-art]').forEach(b => b.onclick = (e) => {
+        e.stopPropagation(); closeOverviewMenu(); viewFile(b.dataset.art, $('cwd').value.trim());
+      });
+      overviewMenu.querySelector('.ov-more')?.addEventListener('click', (e) => { e.stopPropagation(); artifactsAll = !artifactsAll; renderOverviewMenu(); });
       overviewMenu.querySelectorAll('button[data-tab]').forEach(b => b.onclick = (e) => {
         e.stopPropagation();
         const tab = b.dataset.tab;
@@ -243,12 +263,10 @@
       });
     }
     function openOverviewMenu() {
+      if ($('diffPanel').classList.contains('open')) closeDiffPanel();   // one right-hand column at a time
       renderOverviewMenu();
       overviewMenu.classList.add('open');
       syncDiffButton();
-      const r = $('overviewBtn').getBoundingClientRect(), w = overviewMenu.offsetWidth, h = overviewMenu.offsetHeight;
-      overviewMenu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
-      overviewMenu.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 8)) + 'px';
     }
     if ($('overviewBtn')) {
       $('overviewBtn').onclick = (e) => {
@@ -256,13 +274,9 @@
         overviewMenu.classList.contains('open') ? closeOverviewMenu() : openOverviewMenu();
       };
     }
-    document.addEventListener('mousedown', (e) => {
-      if (overviewMenu.classList.contains('open') && !e.target.closest('.ov-menu, #overviewBtn')) closeOverviewMenu();
-    }, true);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && overviewMenu.classList.contains('open')) { e.stopPropagation(); closeOverviewMenu(); }
     }, true);
-    window.addEventListener('resize', closeOverviewMenu);
 
     function closeDiffPanel() {
       $('diffPanel').classList.remove('open');

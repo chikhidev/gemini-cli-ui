@@ -185,7 +185,7 @@
       let lastView = null, lastMsg = null, pendingTurn = null;
       // bring back the time / tokens line and the "Worked for …" summary that a live reply has
       const showReply = (m) => {
-        if (m.stats && !Array.isArray(m.stats)) { m.secs = m.stats.secs || 0; m.stats = statsFromSaved(m.stats); }
+        if (m.stats && !Array.isArray(m.stats)) { m.secs = m.stats.secs || 0; m.models = m.stats.models; m.stats = statsFromSaved(m.stats); }
         const v = new AssistantView(m); v.render(); return v;
       };
       // a turn with several versions: all are rendered in order, only the active one is shown
@@ -202,7 +202,7 @@
         list.flat().forEach(m => {
           if (m.role === 'user') {
             if (pendingTurn) flushTurn(null);
-            const userEl = addUser(m.text); lastView = null;
+            const userEl = addUser(m.text, undefined, m.at); lastView = null;
             if (m.versions?.length > 1) pendingTurn = {userEl, versions: m.versions, active: m.active, latest: m.latest};
           }
           else if (pendingTurn) flushTurn(m);
@@ -216,11 +216,12 @@
       const first = Math.max(0, turns.length - CHAT_PAGE);
       renderTurns(turns.slice(first));
       const endView = lastView, endMsg = lastMsg;
+      olderMeta = turns.slice(0, first);                // raw turns; their text is read only when the list shows them
       const older = () => { if (first > 0) showOlderTurns(s.id, turns, first, renderTurns); };
       if (live) {
         // Gemini is still answering this chat (the page was reloaded or reopened): show its message and pick
         // the reply back up, with everything it already wrote, thought and ran
-        addUser(live.prompt);
+        addUser(live.prompt, undefined, live.startedAt);
         $('chat').scrollTop = $('chat').scrollHeight;
         older();
         send(null, live);
@@ -252,12 +253,14 @@
         try { renderTurns(turns.slice(from, start)); } finally { logTarget = null; }
         box.querySelectorAll(OLD_TURN_ACTIONS).forEach(a => a.remove());   // only the newest turn keeps these
         box.replaceWith(...box.childNodes);
-        start = from;
+        start = from; olderMeta = olderMeta.slice(0, from);
         chat.scrollTop = chat.scrollHeight - fromBottom;                   // what you were reading stays put
         if (!start) { olderObserver.disconnect(); mark.remove(); return; }
         olderObserver.unobserve(mark); olderObserver.observe(mark);         // still close to the top? next batch
       };
       // find in conversation builds every remaining batch at once, so its search covers the whole chat
+      // the rail jumps to a far-away group: build only back to it, not the whole chat
+      mark.loadTo = (i) => { while (mark.isConnected && current?.id === id && start > i) loadMore(); return start; };   // returns how many turns are still unbuilt
       mark.loadAll = () => { while (mark.isConnected && current?.id === id) loadMore(); };
       olderObserver = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting)) loadMore(); },
         {root: chat, rootMargin: '800px 0px 0px 0px'});
@@ -272,61 +275,117 @@
       } catch { return null; }
     }
 
-    // ---------- message dots ----------
-    // A column of dots at the chat's left edge, one per message you sent (of the turns built so far). The one
-    // you are reading is lit; hovering a dot shows that message and the start of Gemini's answer; a click
-    // scrolls to it.
+    // ---------- message dots and the message list ----------
+    // A column of dots at the chat's left edge, one per message you sent (also the earlier ones that are not built
+    // yet). The one you are reading is lit. Pointing at the dots opens a list of the chat: its title, when it ran,
+    // and every message with its time; a click on a row (or a dot) scrolls to it, building earlier messages first
+    // if needed.
     const turnNav = document.createElement('div'); turnNav.className = 'turn-nav'; turnNav.hidden = true;
-    const turnTip = document.createElement('div'); turnTip.className = 'turn-tip'; turnTip.hidden = true;
+    const turnPanel = document.createElement('div'); turnPanel.className = 'turn-panel'; turnPanel.hidden = true;
     // The dots stay out of sight while you read: they fade in while the chat scrolls (or the mouse is on them)
     // and fade out a moment after it stops.
-    let turnNavIdle = null;
+    let turnNavIdle = null, chatBarIdle = null;
     $('chat').addEventListener('scroll', () => {
       turnNav.classList.add('show');
       clearTimeout(turnNavIdle);
       turnNavIdle = setTimeout(() => turnNav.classList.remove('show'), 1200);
+      // the chat's scrollbar shows only while it scrolls (or while the pointer is on it)
+      $('chat').classList.add('scrolling');
+      clearTimeout(chatBarIdle);
+      chatBarIdle = setTimeout(() => $('chat').classList.remove('scrolling'), 900);
     }, {passive: true});
-    document.querySelector('main').append(turnNav, turnTip);
-    let turnDots = [];
+    document.querySelector('main').append(turnNav, turnPanel);
+    let turnDots = [], turnCount = 0, turnPre = 0, turnUsers = [], turnGroup = 10, turnDashes = 0, olderMeta = [], turnPanelHide = 0;
+    const fmtClock = (at) => at ? new Date(+at).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) : '';
+    // {q: what you asked, a: the start of the answer, at: when} for one turn (a list of messages: user, then reply)
+    function turnMetaOf(turn) {
+      const user = turn.find(m => m.role === 'user');
+      return {q: splitAttachments(user?.text || '').text.replace(/\s+/g, ' ').trim(), at: user?.at || 0};
+    }
+    function turnMetaOfEl(u) {
+      return {q: (u.querySelector('.bubble')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160), at: +u.dataset.at || 0};
+    }
+    // Only read when the list shows a row, so a chat of thousands of messages costs nothing until you point at it.
+    const turnMeta = (i) => i < turnPre ? turnMetaOf(olderMeta[i]) : turnMetaOfEl(turnUsers[i - turnPre]);
+    function goToTurn(i) {
+      const chat = $('chat'), reach = (u) => chat.scrollTo({top: chat.scrollTop + u.getBoundingClientRect().top - chat.getBoundingClientRect().top - 20, behavior: 'smooth'});
+      if (i >= turnPre) { const u = turnUsers[i - turnPre]; if (u) reach(u); return; }
+      const left = $('log').querySelector(':scope > .older-turns')?.loadTo?.(i) ?? 0;   // build the earlier messages down to it, then go
+      requestAnimationFrame(() => { const u = [...$('log').querySelectorAll(':scope > .msg.user')][i - left]; if (u) reach(u); });
+    }
+    // The rail: every full group of turns is one dash (oldest at the top); the newest turns, at most one group's
+    // worth, are single dots. 105 turns in groups of 10 = 10 dashes + 5 dots. The group grows with the chat so the
+    // rail never gets longer than ~40 marks.
     function buildTurnNav() {
-      const users = [...$('log').querySelectorAll(':scope > .msg.user')];
-      turnNav.innerHTML = ''; turnDots = []; turnTip.hidden = true;
-      turnNav.hidden = users.length < 2;
-      if (turnNav.hidden) return;
-      turnNav.style.setProperty('--pitch', Math.max(4, Math.min(10, Math.floor($('chat').clientHeight * .6 / users.length))) + 'px');
-      users.forEach((u, i) => {
-        const d = document.createElement('button'); d.type = 'button'; d.className = 'tn-dot';
-        d.setAttribute('aria-label', `Go to message ${i + 1} of ${users.length}`);
-        d.onclick = () => {
-          const chat = $('chat');
-          chat.scrollTo({top: chat.scrollTop + u.getBoundingClientRect().top - chat.getBoundingClientRect().top - 20, behavior: 'smooth'});
-        };
-        d.onmouseenter = () => showTurnTip(d, u, i, users.length);
-        d.onmouseleave = () => { turnTip.hidden = true; };
-        turnNav.appendChild(d); turnDots.push({d, u});
-      });
+      turnUsers = [...$('log').querySelectorAll(':scope > .msg.user')];
+      turnPre = $('log').querySelector(':scope > .older-turns') ? olderMeta.length : 0;
+      turnCount = turnPre + turnUsers.length;
+      turnPanel.hidden = true;
+      turnNav.hidden = turnCount < 2;
+      if (turnNav.hidden) { turnNav.innerHTML = ''; turnDots = []; return; }
+      turnGroup = Math.max(10, Math.ceil(turnCount / 40));
+      const tail = turnCount % turnGroup || Math.min(turnGroup, turnCount);
+      turnDashes = (turnCount - tail) / turnGroup;
+      turnNav.style.setProperty('--pitch', Math.max(4, Math.min(10, Math.floor($('chat').clientHeight * .6 / (turnDashes + tail)))) + 'px');
+      const frag = document.createDocumentFragment(); turnDots = [];
+      for (let k = 0; k < turnDashes + tail; k++) {
+        const dash = k < turnDashes, i = dash ? k * turnGroup : turnCount - tail + (k - turnDashes);
+        const d = document.createElement('button'); d.type = 'button'; d.className = dash ? 'tn-dot tn-dash' : 'tn-dot';
+        d.dataset.i = i;
+        d.setAttribute('aria-label', dash ? `Go to messages ${i + 1} to ${i + turnGroup} of ${turnCount}` : `Go to message ${i + 1} of ${turnCount}`);
+        d.onclick = () => goToTurn(i);
+        d.onmouseenter = () => showTurnPanel(i);
+        frag.appendChild(d); turnDots.push(d);
+      }
+      turnNav.replaceChildren(frag);
       markTurnNav();
     }
+    // which turn is being read, and which mark of the rail stands for it
+    function currentTurn() {
+      const line = $('chat').getBoundingClientRect().top + $('chat').clientHeight / 3;
+      let lo = 0, hi = turnUsers.length - 1, on = -1;              // the turns are in page order: binary search
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (turnUsers[mid].getBoundingClientRect().top <= line) { on = mid; lo = mid + 1; } else hi = mid - 1; }
+      return turnPre + Math.max(0, on);
+    }
+    const markOf = (i) => { const tailStart = turnDashes * turnGroup; return i < tailStart ? Math.floor(i / turnGroup) : turnDashes + (i - tailStart); };
     function markTurnNav() {
       if (turnNav.hidden) return;
-      const line = $('chat').getBoundingClientRect().top + $('chat').clientHeight / 3;
-      let on = 0;
-      turnDots.forEach(({u}, i) => { if (u.getBoundingClientRect().top <= line) on = i; });
-      turnDots.forEach(({d}, i) => d.classList.toggle('on', i === on));
+      const on = currentTurn(), m = markOf(on);
+      turnDots.forEach((d, k) => d.classList.toggle('on', k === m));
+      if (!turnPanel.hidden) turnPanel.querySelectorAll('.tp-row').forEach(r => r.classList.toggle('on', +r.dataset.i === on));
     }
-    function showTurnTip(dot, u, i, n) {
-      let ai = u.nextElementSibling;
-      while (ai && (ai.hidden || !ai.classList.contains('msg'))) ai = ai.nextElementSibling;
-      if (ai && !ai.classList.contains('ai')) ai = null;
-      const q = u.querySelector('.bubble')?.textContent.trim() || '';
-      const a = ai ? [...ai.querySelectorAll('.md')].map(m => m.textContent).join(' ').replace(/\s+/g, ' ').trim() : '';
-      turnTip.innerHTML = `<div class="tt-q">${esc(q)}</div>` + (a ? `<div class="tt-a">${esc(a.slice(0, 320))}</div>` : '')
-        + `<div class="tt-n">${i + 1} of ${n}</div>`;
-      turnTip.hidden = false;
-      const r = dot.getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect();
-      turnTip.style.left = Math.round(r.right - m.left + 8) + 'px';
-      turnTip.style.top = Math.round(Math.max(8, Math.min(r.top - m.top - 24, m.height - turnTip.offsetHeight - 8))) + 'px';
+    // The list shows one group at a time: the one you point at (a dash), or the newest turns (a dot).
+    function showTurnPanel(at) {
+      clearTimeout(turnPanelHide);
+      if (turnNav.hidden) return;
+      const tailStart = turnDashes * turnGroup, cur = currentTurn();
+      if (at == null) at = cur;
+      const from = at < tailStart ? Math.floor(at / turnGroup) * turnGroup : tailStart, to = at < tailStart ? from + turnGroup : turnCount;
+      const day = (t) => new Date(+t).toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'});
+      const first = turnMeta(0).at, last = turnMeta(turnCount - 1).at;
+      const range = first && last ? `${day(first)}, ${fmtClock(first)} – ${day(last) === day(first) ? '' : day(last) + ', '}${fmtClock(last)}` : '';
+      let rows = '';
+      for (let i = from; i < to; i++) {
+        const it = turnMeta(i);
+        rows += `<button type="button" class="tp-row" data-i="${i}"><span class="tp-time">${esc(fmtClock(it.at))}</span><span class="tp-text">${esc(it.q.slice(0, 140) || '(attachment)')}</span></button>`;
+      }
+      turnPanel.innerHTML = `<div class="tp-head"><div class="tp-title">${esc($('headerTitleLabel').textContent || 'Conversation')}</div>`
+        + `<div class="tp-sub">${range ? esc(range) + ' · ' : ''}${turnCount} turns · showing ${from + 1}–${to}</div></div><div class="tp-list">${rows}</div>`;
+      turnPanel.querySelectorAll('.tp-row').forEach(r => { r.onclick = () => goToTurn(+r.dataset.i); });
+      turnPanel.hidden = false;
+      turnDots.forEach(d => d.classList.toggle('hot', +d.dataset.i === (at < tailStart ? from : at)));
+      markTurnNav();
+      const m = document.querySelector('main').getBoundingClientRect(), nr = turnNav.getBoundingClientRect();
+      turnPanel.style.left = Math.round(nr.right - m.left + 4) + 'px';
+      turnPanel.style.top = Math.round(Math.max(52, Math.min(nr.top - m.top - 8, m.height - turnPanel.offsetHeight - 120))) + 'px';
+      turnPanel.querySelector('.tp-row.on')?.scrollIntoView({block: 'nearest'});
     }
+    function hideTurnPanel() {
+      clearTimeout(turnPanelHide);
+      turnPanelHide = setTimeout(() => { turnPanel.hidden = true; turnDots.forEach(d => d.classList.remove('hot')); }, 160);
+    }
+    turnNav.addEventListener('mouseleave', hideTurnPanel);
+    turnPanel.addEventListener('mouseenter', () => clearTimeout(turnPanelHide)); turnPanel.addEventListener('mouseleave', hideTurnPanel);
     {
       let t = 0, raf = 0;
       new MutationObserver(() => { clearTimeout(t); t = setTimeout(buildTurnNav, 150); }).observe($('log'), {childList: true});
@@ -489,11 +548,12 @@
       wrap.append(tag, body);
       return wrap;
     }
-    function addUser(text, files) {
+    function addUser(text, files, at) {
       const hk = splitHookContext(text); text = hk.text;
       if (!files) { const split = splitAttachments(text); files = split.files; text = split.text; }
       $('log').querySelector('.empty')?.remove();
       const el = document.createElement('div'); el.className = 'msg user';
+      el.dataset.at = at || Date.now();           // when it was sent: the message list shows it
       el.innerHTML = `<div class="bubble"></div>
         <div class="u-actions">
           <button class="u-btn" data-a="copy" title="Copy this message">
@@ -870,6 +930,15 @@
         }
       }
     }
+    // "just now", "9m ago", "3h ago", "2d ago"
+    function agoText(at) {
+      const s = Math.max(0, (Date.now() - at) / 1000);
+      if (s < 45) return 'just now';
+      if (s < 3600) return Math.round(s / 60) + 'm ago';
+      if (s < 86400) return Math.round(s / 3600) + 'h ago';
+      return Math.round(s / 86400) + 'd ago';
+    }
+    setInterval(() => document.querySelectorAll('.st-ago[data-at]').forEach(el => { el.textContent = agoText(+el.dataset.at); }), 30000);
     class AssistantView {
       constructor(m) {
         this.m = m; this.nodes = new Map(); this.edits = new Map(); this.quietEdits = new Map();   // edits: tool part -> its inline diff card
@@ -880,7 +949,9 @@
               <svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M15.5 8.5V6A2 2 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/></svg>
             </button>
           </div>`;
+        this.el._view = this;                       // the Overview menu reads the files this reply wrote
         this.body = this.el.querySelector('.body');
+
         this.el.querySelector('[data-a=copy]').onclick = (e) => {
           const text = this.m.parts
             ? this.m.parts.filter(p => p.kind === 'text' || p.kind === 'err' || (!p.kind && p.text)).map(p => p.text).join('\n\n')
@@ -984,11 +1055,24 @@
         }
         if (m.stats && !this.statsEl) {
           this.statsEl = document.createElement('div'); this.statsEl.className = 'stats';
-          this.statsEl.innerHTML = [].concat(m.stats).map(s => `<span>${esc(s)}</span>`).join('');
+          // the footer: copy, how long ago, the model(s) that answered, how long it took
+          const models = (m.models || []).join(' + ');
+          this.statsEl.innerHTML = (m.at ? `<span class="st-ago" data-at="${m.at}" title="${esc(new Date(m.at).toLocaleString())}">${agoText(m.at)}</span>` : '')
+            + (models ? `<span class="st-model" title="Model${m.models.length > 1 ? 's' : ''} used">${esc(models)}</span>` : '')
+            + (m.secs > 0 ? `<span class="st-dur" title="Time it took">${esc(fmtDuration(m.secs))}</span>` : '');
           this.body.appendChild(this.statsEl);
           const actions = this.el.querySelector('.actions');
-          if (actions) this.statsEl.appendChild(actions);
+          if (actions) this.statsEl.prepend(actions);
         }
+      }
+      // The files this reply wrote or edited (successful write_file / replace calls), newest edit last.
+      artifacts() {
+        const out = new Map();
+        for (const p of this.m.parts || []) {
+          if (p.kind !== 'tool' || (p.name !== 'write_file' && p.name !== 'replace') || (p.status && p.status !== 'success')) continue;
+          const f = p.params?.file_path; if (f) out.set(f, {path: f, verb: p.name === 'write_file' ? 'Wrote' : 'Edited'});
+        }
+        return [...out.values()];
       }
       // Steps stay open while they run; once text follows them (or the turn ends) they fold into one row.
       foldToolGroups() {

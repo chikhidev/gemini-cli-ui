@@ -305,6 +305,7 @@
       }
       msg.pending = false;
       if (!msg.stats) { msg.secs = (Date.now() - view.start) / 1000; msg.stats = [fmtDuration(msg.secs)]; }
+      msg.at = Date.now();
       await loadContext(session.id);
       loadQuota(true);
       const warn = ctxBanner();
@@ -347,10 +348,11 @@
             // total_tokens re-counts the whole conversation on every model call in this run; most of it is
             // served from Gemini's cache, so show how much was cached to make the number meaningful.
             const cachedPct = s.input_tokens ? Math.round(100 * (s.cached || 0) / s.input_tokens) : 0;
+            msg.at = Date.now();
             msg.secs = (s.duration_ms || 0) / 1000;
             msg.stats = [fmtDuration(msg.secs), (s.total_tokens || 0).toLocaleString() + ' tokens' + (cachedPct ? ` (${cachedPct}% cached)` : '')];
             if (s.tool_calls) msg.stats.push(`${s.tool_calls} tool call${s.tool_calls > 1 ? 's' : ''}`);
-            if (s.models) msg.stats.push(Object.keys(s.models).join(' + '));
+            if (s.models) { msg.models = Object.keys(s.models); msg.stats.push(msg.models.join(' + ')); }
             if (ev.status && ev.status !== 'success') if (!msg.parts.some(p => p.kind === 'err')) msg.parts.push({kind: 'err', text: cleanError(ev.error?.message || JSON.stringify(ev.error || ev.status))});
             break;
           }
